@@ -1,0 +1,17 @@
+{
+  "description": "多AI智能工作台：多平台多账号 AI 分工协作，监工派活、群聊讨论、评审验收、全程留痕",
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  },
+  "license": "MIT",
+  "name": "multi-ai-workbench",
+  "private": true,
+  "scripts": {
+    "dev": "npx --yes serve app -l 1420",
+    "tauri": "tauri",
+    "tauri:build": "tauri build",
+    "tauri:dev": "tauri dev",
+    "build:preview": "node scripts/build-preview.mjs"
+  },
+  "version": "0.3.9"
+}
