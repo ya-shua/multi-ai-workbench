@@ -17,10 +17,6 @@ jobs:
           - os: windows-latest
             label: windows-portable
             mode: portable
-          - os: macos-latest
-            label: macos
-            mode: bundle
-            bundles: dmg
           - os: ubuntu-22.04
             label: linux
             mode: bundle
