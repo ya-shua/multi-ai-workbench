@@ -188,7 +188,7 @@
   }
   // 验收用例集：5个固定任务，两种模式分测
   const CASES = [
-    { id: "c1", group: "研发部", goal: "便携版exe编译成功", blocker: "图标缺失", next: "推v0.5.0触发Actions", forbidden: "不上传预览.html", l0: "回复简洁中文" },
+    { id: "c1", group: "研发部", goal: "便携版exe编译成功", blocker: "图标缺失", next: "推v0.1.0触发Actions", forbidden: "不上传预览.html", l0: "回复简洁中文" },
     { id: "c2", group: "文案组", goal: "防钓鱼方案终稿", blocker: "评审砍第二段", next: "重写第二段再评审", forbidden: "不用AI味套话", l0: "文案口语化" },
     { id: "c3", group: "前端组", goal: "额度页叠号列表", blocker: "百分比排序乱", next: "按降序重排并实测", forbidden: "不写预计消耗", l0: "页面简洁不混乱" },
     { id: "c4", group: "后端组", goal: "记忆库一期入库", blocker: "待审堆积", next: "批待审并归档超限", forbidden: "私密不发国外平台", l0: "隐私先扫描" },

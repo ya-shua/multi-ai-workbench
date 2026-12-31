@@ -35,7 +35,7 @@ function defaults() {
       { day: "今天", in: 0, out: 0 },
     ],
     ledgerLog: [], notifications: [
-      { id: "n1", text: "欢迎使用 v0.5.0 便携版：免安装双击运行，更新下载新版 exe 覆盖旧文件，数据存本地不丢。", ts: Date.now(), read: false },
+      { id: "n1", text: "欢迎使用 v0.1.0 便携版：免安装双击运行，更新下载新版 exe 覆盖旧文件，数据存本地不丢。", ts: Date.now(), read: false },
     ],
     files: [
       { id: "f1", name: "防钓鱼宣传方案.md", ver: 3, from: "文案组", content: "# 防钓鱼宣传方案\n核心句：先核对发件地址，再点链接。", ts: Date.now() - 86400000 },
