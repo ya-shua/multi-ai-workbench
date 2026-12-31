@@ -46,6 +46,57 @@ const all=textFiles.map(f=>read(f)).join("\n");
 ok("隐私 无手机号", !/(?<!\d)1[3-9]\d{9}(?!\d)/.test(all));
 ok("隐私 无QQ邮箱/学号样式", !/\d{6,}@qq\.com/.test(all) && !/242650\d{3}/.test(all));
 ok("隐私 无真实key/token", !/sk-[A-Za-z0-9]{20,}/.test(all) && !/ghp_[A-Za-z0-9]{20,}/.test(all));
+
+// 共享记忆库 v4 一期（纯逻辑直测）
+{
+  const { createRequire } = await import("node:module");
+  const M = createRequire(import.meta.url)("../app/memory.js");
+  const db = M.createDb();
+  const base = { group:"研发部", topic:"当前结论", type:"结论", content:"便携版优先", source:"用户直说", tags:["结论"], privacy:"组内" };
+  ok("记忆 用户直说入库置信1.0", M.propose(db,{...base}).status==="入库" && db.entries[0].confidence===1.0);
+  ok("记忆 同key同值重复", M.propose(db,{...base}).status==="重复");
+  const c = M.propose(db,{...base, content:"记忆库一期优先"});
+  ok("记忆 冲突新版生效旧版降L2", c.status==="冲突新版生效" && db.entries.length===1 && db.entries[0].version===2 && db.archive[0].layer==="L2");
+  ok("记忆 AI推断0.6进待审", M.propose(db,{...base,topic:"推断",source:"AI推断",content:"猜的"}).status==="待审");
+  ok("记忆 偏好类人工批", M.propose(db,{...base,topic:"偏好",type:"偏好",tags:["偏好"],content:"简洁"}).status==="待审");
+  ok("记忆 非法标签拦截", M.propose(db,{...base,topic:"x",tags:["乱写"]}).reasons.some(r=>r.includes("受控词表")));
+  ok("记忆 无来源拦截", M.propose(db,{...base,topic:"y",source:""}).status==="待审");
+  ok("记忆 隐私扫描非私密拦截", M.propose(db,{...base,topic:"z",content:"电话"+"138"+"0013"+"8000"}).status==="待审");
+  const pid = db.pending.find(p=>p.topic==="推断").id;
+  ok("记忆 人批入库", M.approve(db,pid).status==="人批入库" && db.entries.some(e=>e.topic==="推断"));
+  ok("记忆 人驳归档", M.reject(db, db.pending[0].id).status==="已驳回归档");
+  const db2 = M.createDb();
+  for(let i=0;i<55;i++) M.propose(db2,{...base,topic:"t"+i,source:"AI推断",content:"c"+i});
+  ok("记忆 待审上限50超限归档", db2.pending.length===50 && db2.archive.length===5);
+  ok("记忆 过期上海时区", M.isExpired({expires:"2026-12-30"},"2026-12-31") && !M.isExpired({expires:"2026-12-31"},"2026-12-31") && /^\d{4}-\d{2}-\d{2}$/.test(M.shanghaiToday()));
+  const db3 = M.createDb();
+  M.propose(db3,{group:"全局",topic:"规则",type:"规则",content:"简洁中文".repeat(200),source:"用户直说",tags:["规则"],privacy:"组内"});
+  M.propose(db3,{...base,content:"长结论".repeat(500)});
+  const bud = M.budget(db3);
+  ok("记忆 预算超限提示压缩保留id来源", bud.over.length>0 && bud.compressHint.length>0 && !!bud.compressHint[0].id && !!bud.compressHint[0].source);
+  const cid = bud.compressHint[0].id, srcBefore = db3.entries.find(e=>e.id===cid).source;
+  ok("记忆 压缩保留id来源", M.compress(db3,cid).source===srcBefore);
+  M.beginClose(db3,"研发部");
+  ok("记忆 L1没提不能收尾", !M.canClose(db3) && !M.submitL1Update(db3,{group:"研发部",conclusion:"a",blocker:"",next:"c"}).ok);
+  ok("记忆 L1三项提交可收尾", M.submitL1Update(db3,{group:"研发部",conclusion:"结论A",blocker:"卡点B",next:"下一步C"}).ok && M.canClose(db3));
+  const pkt = M.handover(db3,{group:"研发部",goal:"目标G",acceptance:"四项全对",done:"已做",outputs:"docs/",forbidden:"禁区F"});
+  ok("记忆 交接包含卡点下一步且先快照", pkt.text.includes("卡点B") && pkt.text.includes("下一步C") && db3.snapshots.length>=1);
+  for(let i=0;i<7;i++) M.snapshot(db3);
+  ok("记忆 快照保留5份", db3.snapshots.length===5);
+  const snap = M.snapshot(db3); const n0 = db3.entries.length;
+  M.propose(db3,{...base,topic:"临时",content:"临时条目"});
+  M.restore(db3,snap);
+  ok("记忆 快照恢复", db3.entries.length===n0);
+  const db4 = M.createDb();
+  M.propose(db4,{...base,topic:"秘密",content:"内部事项",privacy:"私密"});
+  const chk = M.sendCheck(db4, db4.entries, "国外平台X", "foreign");
+  ok("记忆 私密硬拦截+日志不记原文", !chk.allowed && db4.interceptLog.length===1 && !JSON.stringify(db4.interceptLog).includes("内部事项"));
+  ok("记忆 关键词/标签检索", M.search(db4,"内部").length===1 && M.search(db4,"","结论").length===1 && M.search(db4,"","卡点").length===0);
+  const a1 = M.runAcceptance("packet"), a2 = M.runAcceptance("packetL0");
+  ok("验收 只给交接包5例全过且无L0", a1.length===5 && a1.every(r=>r.pass&&r.l0InPacket));
+  ok("验收 交接包+L0 5例全过且含L0", a2.length===5 && a2.every(r=>r.pass&&r.l0InPacket));
+}
+
 // DOM 实跑
 let JSDOM;
 try{ ({JSDOM}=await import("jsdom")); }catch{
@@ -104,6 +155,10 @@ if(JSDOM){
   d.querySelector("#btn-demo")?.click(); await new Promise(r=>setTimeout(r,2500));
   const after=ev("Object.values(history).flat().length");
   ok("群聊演示派活产生消息", after>before, before+"->"+after);
+  d.querySelector('.rail-btn[data-view="more"]')?.click(); await new Promise(r=>setTimeout(r,200));
+  d.querySelector('[data-more="memory"]')?.click(); await new Promise(r=>setTimeout(r,200));
+  ok("记忆页共享记忆库UI", /共享记忆库/.test(d.body.textContent) && /待审区/.test(d.body.textContent) && /交接/.test(d.body.textContent));
+  ok("记忆页MemLib可用", ev("typeof MemLib==='object' && MemLib.runAcceptance('packet').every(r=>r.pass)"));
   ok("全程无JS错误", errors.length===0, errors.join(";"));
   w.close();
 }

@@ -35,7 +35,7 @@ function defaults() {
       { day: "今天", in: 0, out: 0 },
     ],
     ledgerLog: [], notifications: [
-      { id: "n1", text: "欢迎使用 v0.4.1 便携版：免安装双击运行，更新下载新版 exe 覆盖旧文件，数据存本地不丢。", ts: Date.now(), read: false },
+      { id: "n1", text: "欢迎使用 v0.5.0 便携版：免安装双击运行，更新下载新版 exe 覆盖旧文件，数据存本地不丢。", ts: Date.now(), read: false },
     ],
     files: [
       { id: "f1", name: "防钓鱼宣传方案.md", ver: 3, from: "文案组", content: "# 防钓鱼宣传方案\n核心句：先核对发件地址，再点链接。", ts: Date.now() - 86400000 },
@@ -1170,6 +1170,10 @@ function renderFiles() {
 function renderMemory() {
   const groups = [];
   walkOrg(state.org, (n, p, d) => { if (d > 0) groups.push(n); });
+  if (window.renderSharedMemory) {
+    window.renderSharedMemory($2("#more-body"), { state, saveState, esc, notify, download, groups });
+    return;
+  }
   $2("#more-body").innerHTML = `<div class="v2-grid">${groups.map((g) => {
     const mem = state.memory[g.id] || { pref: "", conclusions: "" };
     return `<div class="v2-card"><h3>${esc(g.name)} · 团队记忆</h3>
