@@ -1,4 +1,4 @@
-name: 构建桌面安装包
+name: 构建桌面版（Windows便携版优先）
 
 on:
   workflow_dispatch:
@@ -12,27 +12,51 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            label: windows
+            label: windows-portable
+            mode: portable
           - os: macos-latest
             label: macos
+            mode: bundle
+            bundles: dmg
           - os: ubuntu-22.04
             label: linux
+            mode: bundle
+            bundles: appimage
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - uses: dtolnay/rust-toolchain@stable
       - name: 安装 Linux 依赖
         if: matrix.os == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
       - run: npm install
-      - name: 构建安装包
-        run: npx tauri build
-      - uses: actions/upload-artifact@v4
+      - name: 生成各平台图标
+        run: npx tauri icon src-tauri/icons/icon.png
+      - name: 构建 Windows 便携版 exe（免安装）
+        if: matrix.mode == 'portable'
+        shell: pwsh
+        run: |
+          npx tauri build --no-bundle
+          Copy-Item src-tauri/target/release/multi-ai-workbench.exe multi-ai-workbench-portable.exe
+      - name: 上传 Windows 便携版
+        if: matrix.mode == 'portable'
+        uses: actions/upload-artifact@v4
+        with:
+          name: multi-ai-workbench-windows-portable
+          path: multi-ai-workbench-portable.exe
+          if-no-files-found: error
+      - name: 构建安装包（macOS/Linux）
+        if: matrix.mode == 'bundle'
+        run: npx tauri build --bundles ${{ matrix.bundles }}
+      - name: 上传安装包（macOS/Linux）
+        if: matrix.mode == 'bundle'
+        uses: actions/upload-artifact@v4
         with:
           name: multi-ai-workbench-${{ matrix.label }}
           path: src-tauri/target/release/bundle/**
+          if-no-files-found: error

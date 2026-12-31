@@ -4,7 +4,7 @@
 
 > 与多账号切换工具的区别：切换工具把账号叠起来；本项目在号池之上做**分工调度、评审验收和项目账本**。
 
-当前版本：**v0.3.9**（Today AI 平台 + 检查更新版）（见 [CHANGELOG.md](CHANGELOG.md)）
+当前版本：**v0.4.1**（Windows 便携版优先：免安装双击运行，功能完善后再出正式安装版；Release 待发布验证）（见 [CHANGELOG.md](CHANGELOG.md)）
 
 ![界面预览](docs/screenshot.png)
 
@@ -27,17 +27,22 @@
 
 解压后用浏览器打开 `app/index.html`，点输入框旁「发布演示任务」看完整流程。左侧「额度」看各账号额度百分比并切换排序；「组织」改名、加子组、设组长。
 
-### 方式二：桌面端（Tauri 2）
+### 方式二：Windows 便携版（推荐，免安装）
+
+下载 `multi-ai-workbench-portable.exe` 双击运行，不用安装。更新时关掉旧版，下载新版 exe 覆盖旧文件再打开；数据存在本地应用数据目录（`%LOCALAPPDATA%\io.github.multi-ai-workbench`，WebView 本地存储），不随 exe 覆盖丢失，重要配置建议先在设置里导出备份。软件内「设置→软件更新」可检查新版。
+
+### 方式三：桌面端源码构建（Tauri 2）
 
 需要 Node.js 20+ 与 Rust 工具链：
 
 ```bash
 npm install
 npm run tauri:dev     # 开发运行
-npm run tauri:build   # 打包安装包（Windows NSIS/MSI、macOS dmg、Linux AppImage）
+npm run tauri:build:portable  # Windows 便携版裸 exe（target/release/multi-ai-workbench.exe）
+npm run tauri:build   # 打包安装包（macOS dmg、Linux AppImage；Windows 正式安装版完善后出）
 ```
 
-没有 Windows 电脑打包时，用 GitHub Actions：仓库已带 `.github/workflows/build.yml`，推送 `v*` 标签或手动触发 workflow，即可在 Actions 产物里下载 Windows/macOS/Linux 安装包。
+没有 Windows 电脑打包时，用 GitHub Actions：仓库已带 `.github/workflows/build.yml`，推送 `v*` 标签或手动触发 workflow，即可在 Actions 产物里下载 Windows 便携版 exe / macOS / Linux 安装包。
 
 ### 接入真实 AI（国内免费额度即可运行）
 

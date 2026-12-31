@@ -1,0 +1,17 @@
+node_modules/
+dist/
+target/
+.env
+*.log
+.DS_Store
+*.zip
+*.env
+.env.*
+!*.example
+*.key
+*.pem
+credentials*
+*secret*
+
+# 验收预览只本地演示，不上传 Git
+预览.html

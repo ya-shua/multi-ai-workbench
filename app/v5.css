@@ -1,0 +1,16 @@
+/* v0.3.7/0.3.8 打磨：统一图标、安全区、状态条、快捷入口 */
+.top-actions{top:10px;right:14px;z-index:90}
+.page-head,.chat-head{padding-right:190px}
+.rail-ico{font-size:19px;line-height:1;height:24px;display:flex;align-items:center;justify-content:center}
+#composer{flex-wrap:wrap;gap:6px}
+#task-input{flex:1 1 220px;min-width:160px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #2563eb;outline-offset:1px}
+#status-bar{position:fixed;left:76px;right:0;bottom:0;z-index:60;display:flex;gap:14px;flex-wrap:wrap;padding:5px 14px;font-size:12px;background:var(--surface,#fff);border-top:1px solid var(--border,#e5e5e5);opacity:.96}
+#status-bar b{font-weight:600}
+.app{padding-bottom:28px}
+.quick-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.quick-actions button{padding:8px 14px;border-radius:999px;border:1px solid var(--border,#ddd);background:var(--surface,#fff);cursor:pointer}
+.quick-actions button:hover{border-color:#2563eb;color:#2563eb}
+.welcome-card{border:1px solid var(--border,#e5e5e5);border-radius:14px;padding:16px;margin:12px;background:var(--surface,#fff)}
+.welcome-card h3{margin:0 0 6px}.welcome-card p{margin:0;opacity:.8;font-size:13px}
+@media(max-width:760px){.page-head,.chat-head{padding-right:12px;padding-top:44px}#status-bar{left:0}}
