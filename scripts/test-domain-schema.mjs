@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
-  migrateState, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, removeAccountBindings
+  migrateState, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, removeAccountBindings
 } = require("../app/domain.js");
 
 const legacy = {
@@ -89,6 +89,26 @@ assert.equal(workspaceA.channels.some(c => c.projectId === projectB.id), false,
 assert.throws(() => createProjectGroup(state, "missing-project", "错误小组"), /项目不存在/);
 assert.throws(() => assignProjectMember(state, "project-default", groupB.id, "a1", roleB.id),
   /小组不存在或不属于当前项目/);
+
+const draftArtifact = { id: "artifact-b1", projectId: projectB.id, groupId: groupB.id,
+  status: "draft", name: "研发组草稿", content: "仅限研发组" };
+state.sharedArtifacts.push(draftArtifact);
+assert.equal(getProjectWorkspace(state, projectB.id).pendingArtifacts.length, 1);
+assert.equal(getProjectWorkspace(state, projectB.id).artifacts.length, 0,
+  "草稿不得进入项目共享成果区");
+assert.equal(getProjectWorkspace(state, "project-default").pendingArtifacts.length, 0,
+  "其他项目不得看到该草稿");
+assert.throws(() => submitProjectArtifact(state, draftArtifact.id, memberB1.id),
+  /只有该小组的组长或负责人/,
+  "普通职位不能正式提交成果");
+const leadRole = createProjectRole(state, projectB.id, "组长", "正式提交本组成果");
+const leadMember = assignProjectMember(state, projectB.id, groupB.id, "a2", leadRole.id);
+submitProjectArtifact(state, draftArtifact.id, leadMember.id);
+assert.equal(draftArtifact.status, "submitted");
+assert.equal(getProjectWorkspace(state, projectB.id).artifacts.length, 1,
+  "组长提交后成果才进入当前项目共享区");
+assert.equal(getProjectWorkspace(state, "project-default").artifacts.length, 0,
+  "正式成果仍然不能跨项目泄漏");
 
 removeAccountBindings(state, "a2");
 assert.equal(state.accounts.some(a => a.id === "a2"), false);
