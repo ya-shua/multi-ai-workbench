@@ -12,7 +12,7 @@ const todayStr = () => localDateStr(); // 本地时区日期（勿用 toISOStrin
 // ---------- 状态扩展与迁移 ----------
 function defaults() {
   return {
-    settings: { followProxy: true, proxyDetected: false, proxyAddr: "http://127.0.0.1:7890",
+    settings: { followProxy: false, proxyDetected: false, proxyAddr: "",
       privacy: false, lang: "zh", safety: "balanced", offline: false, lastExport: 0, launches: 0, quotaAlertThreshold: 20,
       signinMethod: "browser", phoneReminderEnabled: false, phoneReminderTime: "08:30",
       updateSourceUrl: "https://raw.githubusercontent.com/ya-shua/multi-ai-workbench/main/version.json",
@@ -43,7 +43,7 @@ if (!Array.isArray(state.signinHistory)) {
 }
 for (const a of state.accounts) {
   a.mode ||= a.apiKey ? "key" : (a.platform.includes("Ollama") ? "local" : "account");
-  a.loginStatus ||= a.mode === "key" ? "Key已配置" : a.mode === "local" ? "本地待测试" : "未验证登录";
+  a.loginStatus = a.mode === "key" ? "Key已配置（需测试）" : a.mode === "local" ? "本地待测试" : "未验证登录";
   a.modelName ||= ""; a.risk ||= ""; a.avatarId ||= ""; a.avatarCustom ||= ""; delete a.health;
 }
 // 清除旧版本已知的演示内容。此前签到/额度到账完全由前端模拟，不能继续冒充真实历史。
@@ -402,7 +402,7 @@ function renderSchedule() {
         <div class="kv"><span>开关</span>${switchHtml("sw-dispatch", s.dispatchEnabled)}</div>
         <div class="kv"><span>时间</span><input type="time" id="dispatch-time" class="v2-input" value="${s.dispatchTime}"></div>
         <textarea class="v2-input" id="dispatch-text">${esc(s.dispatchText)}</textarea>
-        <div class="v2-row"><button id="btn-dispatch-now">立即派活演示</button></div></div>
+        <div class="v2-row"><button id="btn-dispatch-now">立即派活</button></div></div>
     </div>
     ${sectionTitle("记录", "失败处理 · 周报 · 日历 · 执行记录")}
     <div class="v2-grid">
@@ -414,10 +414,10 @@ function renderSchedule() {
   renderScheduleLog(); updateSigninUI();
   document.querySelectorAll("[name=signin-method]").forEach((r) => r.onchange = () => {
     state.settings.signinMethod = r.value; saveState();
-    notify(r.value === "browser" ? "签到方式：内置浏览器模拟点击（更安全）。" : "签到方式：请求签到（快，风控风险更高）。");
+    notify("真实平台签到尚未接入，当前不能切换签到方式。");
     renderSchedule();
   });
-  $2("#btn-signin-now").onclick = () => runSignin(true, { device: "pc" });
+  $2("#btn-signin-now").onclick = () => notify("真实平台签到尚未接入，当前不可执行。");
   $2("#btn-goto-phone").onclick = () => gotoView("phone");
   $2("#sw-signin").onchange = () => { s.signinEnabled = false; saveState(); notify("真实平台签到尚未接入，暂不能开启。"); };
   $2("#signin-time").onchange = (e) => { s.signinTime = e.target.value; if (s.lastAutoSigninDate === todayStr() && !s.signedDays[todayStr()]) s.lastAutoSigninDate = ""; saveState(); updateCountdown(); checkTimers(); };
@@ -1116,9 +1116,9 @@ function renderSettings() {
     ${backupDue ? `<div class="banner">建议导出一份配置备份${s.lastExport ? "（上次已超过 7 天）" : ""}。</div>` : ""}
     ${sectionTitle("代理", "国外 AI 用你自备的代理，本项目不提供节点")}
     <div class="card">
-      <div class="kv"><span>跟随系统代理</span>${switchHtml("set-follow-proxy", s.followProxy)}</div>
-      <div class="kv"><span>代理地址</span><input id="set-proxy-addr" class="v2-input" value="${esc(s.proxyAddr)}"></div>
-      <div class="kv"><span>代理检测</span><span><button id="btn-proxy-test">检测</button> <span id="proxy-result" class="hint">${s.proxyDetected ? "上次检测：通" : "未检测"}</span></span></div>
+      <div class="kv"><span>跟随系统代理</span>${switchHtml("set-follow-proxy", false, true)}</div>
+      <div class="kv"><span>代理地址</span><input id="set-proxy-addr" class="v2-input" value="${esc(s.proxyAddr)}" disabled></div>
+      <div class="kv"><span>代理检测</span><span><button id="btn-proxy-test" disabled>暂不可检测</button> <span id="proxy-result" class="hint">${s.proxyDetected ? "尚未实现" : "未检测"}</span></span></div>
     </div>
     ${sectionTitle("提醒与偏好")}
     <div class="card">
@@ -1163,13 +1163,9 @@ function renderSettings() {
   $2("#set-follow-proxy").onchange = (e) => { s.followProxy = e.target.checked; saveState(); refreshAll(); };
   $2("#set-proxy-addr").onchange = (e) => { s.proxyAddr = e.target.value.trim(); saveState(); };
   $2("#btn-proxy-test").onclick = async () => {
-    const out = $2("#proxy-result"); out.textContent = "检测中…";
-    await wait(700);
-    const ok = s.followProxy && !!s.proxyAddr;
-    s.proxyDetected = ok; saveState();
-    out.textContent = ok ? `✓ 代理通（模拟延迟 ${40 + Math.floor(Math.random() * 90)}ms），国外 AI 可用`
-      : "✗ 未通：先开 Clash 并设系统代理，或填代理地址，再检测。";
-    refreshAll();
+    const out = $2("#proxy-result");
+    s.proxyDetected = false; saveState();
+    out.textContent = "代理检测/按账号代理转发尚未实现；此处不会伪报连通。";
   };
   $2("#set-privacy").onchange = (e) => { s.privacy = e.target.checked; saveState(); document.body.classList.toggle("privacy", s.privacy); };
   $2("#set-offline").onchange = (e) => {
