@@ -65,6 +65,18 @@ for (const a of state.accounts) {
   a.loginStatus ||= a.mode === "key" ? "Key已配置" : a.mode === "local" ? "本地就绪" : "已登录";
   a.modelName ||= ""; a.risk ||= ""; a.avatarId ||= ""; a.avatarCustom ||= ""; delete a.health;
 }
+// 清除旧版本已知的演示内容。此前签到/额度到账完全由前端模拟，不能继续冒充真实历史。
+if (!state.realDataCleanupV1) {
+  state.signinHistory = [];
+  state.schedule.signedDays = {};
+  state.schedule.log = [];
+  state.schedule.lastAutoSigninDate = "";
+  state.quotaLedger = [];
+  state.board = (state.board || []).filter((item) => !["b1", "b2", "b3", "b4"].includes(item.id));
+  state.files = (state.files || []).filter((item) => !["f1", "f2"].includes(item.id));
+  state.notifications = (state.notifications || []).filter((item) => item.id !== "n1");
+  state.realDataCleanupV1 = true;
+}
 state.settings.launches = (state.settings.launches || 0) + 1;
 saveState();
 
