@@ -27,8 +27,10 @@ const stale = M.propose(db, {...base, content:"第三版结论"});
 const newer = M.propose(db, {...base, content:"第四版结论"});
 assert.equal(newer.status, "待审");
 assert.equal(db.entries[0].content, "第二版结论");
+assert.equal(M.approve(db, newer.entry.id).status, "人批入库");
+assert.equal(db.entries[0].content, "第四版结论");
 assert.equal(M.approve(db, stale.entry.id).status, "冲突已变化，需重新核对");
-assert.equal(db.entries[0].content, "第二版结论");
+assert.equal(db.entries[0].content, "第四版结论");
 
 // Non-human-review items that pass the four checks are auto-published.
 const safe = M.propose(db, {...base, topic:"部署说明", type:"事实", tags:["事实"], content:"部署在本地"});
