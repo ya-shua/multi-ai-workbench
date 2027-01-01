@@ -1,4 +1,4 @@
-// 共享记忆库 v4 一期：主库本地、AI只提议、监工脚本四关、交接靠包。
+// 共享记忆库 v5：同主键冲突先待审，批准后才替换：主库本地、AI只提议、监工脚本四关、交接靠包。
 // 纯逻辑可独立测试（Node require / 浏览器 window.MemLib），UI 在文件后半。
 (function (root, factory) {
   const api = factory();
@@ -54,14 +54,14 @@
   function applyEntry(db, e) {
     const key = keyOf(e);
     const oldIdx = db.entries.findIndex((x) => keyOf(x) === key);
-    const entry = { ...e, id: e.id || "m" + (++db.seq) + "-" + Date.now().toString(36),
+    const old = oldIdx >= 0 ? db.entries[oldIdx] : null;
+    if (old && old.content === e.content) return { status: "重复", entry: old };
+    const entry = { ...e,
+      id: !e.id || String(e.id).startsWith("p") ? "m" + (++db.seq) + "-" + Date.now().toString(36) : e.id,
       confidence: SOURCE_TIERS[e.source], privacy: e.privacy || "组内",
-      layer: layerOf(e), version: 1, ts: Date.now(), status: "生效" };
-    if (oldIdx >= 0) {
-      const old = db.entries[oldIdx];
-      if (old.content === entry.content) return { status: "重复", entry: old };
-      entry.version = (old.version || 1) + 1;
-      db.archive.unshift({ ...old, layer: "L2", status: "归档(旧版)", archivedAt: Date.now() }); // 旧版降L2不占L1
+      layer: layerOf(e), version: old ? (old.version || 1) + 1 : 1, ts: Date.now(), status: "生效" };
+    if (old) {
+      db.archive.unshift({ ...old, layer: "L2", status: "归档(旧版)", archivedAt: Date.now() });
       db.entries[oldIdx] = entry;
       return { status: "冲突新版生效", entry, archived: old };
     }
@@ -83,12 +83,25 @@
     let result = null;
     while (db.queue.length) {
       const e = db.queue.shift();
+      const old = db.entries.find((x) => keyOf(x) === keyOf(e));
+      if (old && old.content === e.content) {
+        result = { status: "重复", entry: old };
+        continue;
+      }
       const v = validate(db, e);
-      if (!v.pass) {
+      const conflict = !!old;
+      if (!v.pass || conflict) {
+        const reasons = [...v.reasons];
+        if (conflict) reasons.unshift("同主键已有生效版本：新版必须人工核对新旧内容后批准");
         const p = { ...e, id: "p" + (++db.seq) + "-" + Date.now().toString(36),
-          confidence: v.confidence, privacy: e.privacy || "组内", reasons: v.reasons, ts: Date.now(), status: "待审" };
+          confidence: v.confidence, privacy: e.privacy || "组内", reasons,
+          comparison: conflict ? {
+            old: { id: old.id, version: old.version || 1, content: old.content, source: old.source, ts: old.ts },
+            proposed: { content: e.content, source: e.source, type: e.type }
+          } : null,
+          ts: Date.now(), status: "待审" };
         db.pending.unshift(p);
-        result = { status: "待审", entry: p, reasons: v.reasons, autoArchived: capPending(db) };
+        result = { status: "待审", entry: p, reasons, comparison: p.comparison, autoArchived: capPending(db) };
       } else result = applyEntry(db, e);
     }
     return result;
@@ -96,8 +109,19 @@
   function approve(db, pendingId) {
     const i = db.pending.findIndex((p) => p.id === pendingId);
     if (i < 0) return { status: "不存在" };
-    const [p] = db.pending.splice(i, 1);
-    if (privacyScan(p.content) && p.privacy !== "私密") p.privacy = "私密"; // 人批时强制升私密
+    const p = db.pending[i];
+    if (p.comparison) {
+      const current = db.entries.find((e) => keyOf(e) === keyOf(p));
+      const expected = p.comparison.old;
+      if (!current || current.id !== expected.id || (current.version || 1) !== expected.version) {
+        p.comparison.old = current ? { id: current.id, version: current.version || 1,
+          content: current.content, source: current.source, ts: current.ts } : null;
+        p.reasons = ["冲突期间旧版本已变化，请重新核对最新对比后再批准"];
+        return { status: "冲突已变化，需重新核对", entry: p, comparison: p.comparison };
+      }
+    }
+    db.pending.splice(i, 1);
+    if (privacyScan(p.content) && p.privacy !== "私密") p.privacy = "私密";
     return { ...applyEntry(db, p), status: "人批入库" };
   }
   function reject(db, pendingId) {
