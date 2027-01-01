@@ -63,7 +63,7 @@ ok("隐私 无真实key/token", !/sk-[A-Za-z0-9]{20,}/.test(all) && !/ghp_[A-Za-
   M.propose(db,{...base, content:"第四版内容"});
   ok("记忆 待审期间旧版本未被覆盖", db.entries[0].content==="记忆库一期优先");
   ok("记忆 新冲突批准后生效", M.approve(db, db.pending.find(p=>p.content==="第四版内容").id).status==="人批入库" && db.entries[0].content==="第四版内容");
-  ok("记忆 过期冲突审批不得覆盖更新版本", M.approve(db,c2.entry.id).status==="冲突已变化，需重新核对" && db.entries[0].content==="第四版内容");
+  ok("记忆 过期冲突审批不得覆盖更新版本", M.approve(db,c2.entry.id).status==="冲突已变化，需驳回并重新提议" && db.entries[0].content==="第四版内容");
   ok("记忆 AI推断0.6进待审", M.propose(db,{...base,topic:"推断",source:"AI推断",content:"猜的"}).status==="待审");
   ok("记忆 偏好类人工批", M.propose(db,{...base,topic:"偏好",type:"偏好",tags:["偏好"],content:"简洁"}).status==="待审");
   ok("记忆 非法标签拦截", M.propose(db,{...base,topic:"x",tags:["乱写"]}).reasons.some(r=>r.includes("受控词表")));
