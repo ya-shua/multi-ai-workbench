@@ -34,6 +34,11 @@ const linked = linkModelToAccount(state, "a2", {
 });
 assert.equal(linked.model.vendor, "DeepSeek");
 assert.equal(linked.account.modelVersionIds.length, 1);
+linkModelToAccount(state, "a2", {
+  vendor: "Alibaba", modelId: "qwen3-max", version: "qwen3-max",
+  displayName: "Qwen3 Max", capabilities: ["长文本"], source: "user-confirmed"
+});
+assert.equal(linked.account.modelVersionIds.length, 2, "一个账号可以关联多个模型");
 linkModelToAccount(state, "a1", {
   vendor: "DeepSeek", modelId: "deepseek-v4", version: "v4",
   displayName: "DeepSeek V4"
