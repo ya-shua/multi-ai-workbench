@@ -182,55 +182,13 @@ function quotaFly(add, name) {
   document.body.appendChild(el); setTimeout(() => el.remove(), 2400);
 }
 function signinProgressHtml() {
-  const r = signinRun;
-  if (!r) {
-    const signed = state.schedule.signedDays[todayStr()];
-    return `<div class="signin-progress"><div class="sp-top"><b>${signed ? "今日已签到 ✓" : "今日未签到"}</b>
-      <span class="hint">${state.accounts.filter((a) => a.mode === "account" && !a.disabled).length} 个账号模式账号在签到队列</span></div></div>`;
-  }
-  const pct = r.total ? Math.round(r.done / r.total * 100) : 100;
-  return `<div class="signin-progress">
-    <div class="sp-top"><b>${r.cancelled ? "已取消" : !r.active ? "签到完成" : r.paused ? "已暂停" : r.silent ? "自动签到中（静默）" : "签到中"} · 已签 ${r.done}/${r.total}</b>
-    <span class="hint">${deviceLabel(r.device)} · ${methodLabel(r.method)}${r.current ? " · 当前 " + esc(r.current) : ""}${r.etaSec ? ` · 预计剩余约 ${r.etaSec} 秒（演示加速）` : ""}</span></div>
-    <div class="sp-bar"><div class="sp-fill" style="width:${pct}%"></div></div>
-    <div class="sp-top"><span class="hint">本轮已领 +${r.gained}%${r.failures.length ? ` · 失败 ${r.failures.length} 个` : ""}</span>
-    <span class="v2-row" style="margin:0">
-      ${r.active && !r.paused ? '<button data-signin-op="pause">暂停</button>' : ""}
-      ${r.active && r.paused ? '<button data-signin-op="resume" class="primary">继续</button>' : ""}
-      ${r.active ? '<button data-signin-op="cancel">取消</button>' : ""}
-      ${!r.active && r.failures.length ? '<button data-signin-op="retry" class="primary">失败重试</button>' : ""}
-    </span></div></div>`;
+  return '<div class="signin-progress"><b>自动签到未接入</b><p class="hint">当前没有真实签到执行器，因此不显示已签数量、成功率或预计到账。</p></div>';
 }
 function failuresHtml() {
-  const fails = (signinRun && signinRun.failures.length ? signinRun.failures
-    : state.signinHistory.filter((h) => h.status === "fail" && h.date === todayStr())
-      .map((h) => ({ accountId: h.accountId, name: h.name, reason: h.reason })));
-  if (!fails.length) return '<p class="hint">暂无签到失败。失败会按验证码 / 掉线 / 风控 / 接口失效分类，并给出处理入口。</p>';
-  return fails.map((f) => `<div class="fail-row"><div><b>${esc(f.name)}</b>
-    <span class="tag hot">${esc(f.reason)}</span><div class="hint">${esc((FAIL_INFO[f.reason] || {}).tip || "")}</div></div>
-    <button data-fail-fix="${esc(f.accountId)}" data-fail-reason="${esc(f.reason)}">${esc((FAIL_INFO[f.reason] || {}).action || "处理")}</button></div>`).join("");
+  return '<p class="hint">真实签到功能尚未开放；没有执行记录，不代表平台没有失败。</p>';
 }
 function weeklyReportHtml() {
-  const since = Date.now() - 7 * 86400000;
-  const rows = state.signinHistory.filter((h) => h.ts >= since);
-  const ok = rows.filter((h) => h.status === "ok"), fail = rows.filter((h) => h.status === "fail");
-  const gained = ok.reduce((t, h) => t + h.add, 0);
-  const rate = rows.length ? Math.round(ok.length / rows.length * 100) : 0;
-  const byReason = {};
-  fail.forEach((h) => byReason[h.reason] = (byReason[h.reason] || 0) + 1);
-  const days = [...Array(7)].map((_, i) => {
-    const d = new Date(Date.now() - (6 - i) * 86400000), key = localDateStr(d);
-    return { label: "日一二三四五六"[d.getDay()], add: rows.filter((h) => h.date === key).reduce((t, h) => t + h.add, 0) };
-  });
-  const max = Math.max(1, ...days.map((d) => d.add));
-  return `<div class="weekly-stats">
-      <div><b>+${gained}%</b><span>近7天领取</span></div>
-      <div><b>${ok.length}/${rows.length}</b><span>成功 / 尝试</span></div>
-      <div><b>${rate}%</b><span>成功率</span></div>
-      <div><b>${fail.length}</b><span>失败${Object.keys(byReason).length ? "（" + Object.entries(byReason).map(([k, v]) => k + v).join("、") + "）" : ""}</span></div>
-    </div>
-    <div class="chart" style="height:96px">${days.map((d) => `<div class="chart-col">
-      <span>+${d.add}</span><div class="chart-bar" style="height:${Math.max(4, d.add / max * 58)}px;width:55%"></div><span>周${d.label}</span></div>`).join("")}</div>`;
+  return '<div class="hint">暂无真实签到数据。接入平台适配器并完成真实签到后，这里才会显示周报。</div>';
 }
 function devicesHtml() {
   return `<div class="device-row">
