@@ -242,7 +242,8 @@
       roles: arr(state.roles).filter((r) => r.projectId === projectId || (!r.projectId && projectId === "project-default")),
       members: arr(state.projectMembers).filter((m) => m.projectId === projectId && groupIds.has(m.groupId)),
       channels: arr(state.channels).filter((c) => c.projectId === projectId),
-      artifacts: arr(state.sharedArtifacts).filter((a) => a.projectId === projectId),
+      artifacts: arr(state.sharedArtifacts).filter((a) => a.projectId === projectId && a.status === "submitted"),
+      pendingArtifacts: arr(state.sharedArtifacts).filter((a) => a.projectId === projectId && a.status !== "submitted"),
     };
   }
 
@@ -294,6 +295,24 @@
     return { status: "unique", members: matches, modelVersionId: matches[0].modelVersionId || null };
   }
 
+  function submitProjectArtifact(state, artifactId, submitterMemberId) {
+    migrateState(state);
+    const artifact = state.sharedArtifacts.find((a) => a.id === artifactId);
+    if (!artifact) throw new Error("成果不存在");
+    if (artifact.status === "submitted") return artifact;
+    const member = state.projectMembers.find((m) => m.id === submitterMemberId &&
+      m.projectId === artifact.projectId && m.groupId === artifact.groupId && m.status !== "disabled");
+    if (!member) throw new Error("提交人不是该项目小组的有效成员");
+    const role = state.roles.find((r) => r.id === member.roleId);
+    if (!role || !/(组长|负责人|项目经理|leader)/i.test(role.name || "")) {
+      throw new Error("只有该小组的组长或负责人职位可以正式提交成果");
+    }
+    artifact.status = "submitted";
+    artifact.submittedBy = member.id;
+    artifact.submittedAt = new Date().toISOString();
+    return artifact;
+  }
+
   function removeAccountBindings(state, accountId) {
     for (const key of ["accessRoutes", "projectMembers", "sessions", "runtimeInstances"]) {
       state[key] = arr(state[key]).filter((item) =>
@@ -302,7 +321,7 @@
     state.accounts = arr(state.accounts).filter((a) => a.id !== accountId);
   }
 
-  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, removeAccountBindings };
+  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, removeAccountBindings };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.WorkbenchDomain = api;
 })(typeof window !== "undefined" ? window : globalThis);
