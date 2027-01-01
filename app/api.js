@@ -25,6 +25,20 @@ function normBase(a) {
   return b;
 }
 async function fetchJson(url, opts, timeoutMs) {
+  // Tauri 桌面版走 Rust 原生 HTTP，避免 WebView 的跨域/CORS 限制；浏览器预览版仍走 fetch。
+  const invoke = window.__TAURI__?.core?.invoke;
+  if (invoke) {
+    let body;
+    try { body = JSON.parse(opts.body || "{}"); }
+    catch (e) { throw new Error("请求体不是有效 JSON"); }
+    const authorization = opts.headers?.Authorization || "";
+    const apiKey = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+    try {
+      return await invoke("api_http_post", { url, apiKey: apiKey || null, body, timeoutMs });
+    } catch (e) {
+      throw new Error(typeof e === "string" ? e : (e?.message || String(e)));
+    }
+  }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let res;
