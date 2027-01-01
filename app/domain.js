@@ -105,6 +105,23 @@
       state.projects.push({ id: "project-default", name: "默认项目（迁移）", status: "active", source: "legacy-migration" });
     }
     const roleByName = new Map(state.roles.map((r) => [r.name, r]));
+    const flattenGroups = (node, parentId = null) => {
+      if (!node || typeof node !== "object") return;
+      if (!state.groups.some((g) => g.id === node.id)) {
+        state.groups.push({
+          id: node.id, projectId: "project-default", name: clean(node.name) || "未命名小组",
+          parentId, source: "legacy-migration",
+        });
+      }
+      if (!state.channels.some((c) => c.id === "channel-" + node.id)) {
+        state.channels.push({
+          id: "channel-" + node.id, projectId: "project-default", groupId: node.id,
+          name: clean(node.name) || "小组群聊", source: "legacy-migration",
+        });
+      }
+      arr(node.children).forEach((child) => flattenGroups(child, node.id));
+    };
+    flattenGroups(state.org);
     const ensureRole = (name) => {
       const roleName = clean(name) || "成员";
       if (!roleByName.has(roleName)) {
