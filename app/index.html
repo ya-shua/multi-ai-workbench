@@ -118,7 +118,7 @@
             <option value="role">按角色</option>
           </select>
         </label>
-        <button id="btn-signin-all">一键签到</button><button id="btn-pool" class="primary">＋ 账号管理</button>
+        <button id="btn-signin-all">打开平台页面</button><button id="btn-pool" class="primary">＋ 账号管理</button>
       </div>
     </header>
     <div class="quota-stats" id="quota-stats"></div>
@@ -159,7 +159,7 @@
 
 <dialog id="pool-dialog">
   <h2>添加 AI 账号</h2>
-  <p class="hint">三种添加方式：①网页账号——软件内打开平台窗口登录（每账号独立登录态可多开），智谱清言每日登录送200积分、豆包/讯飞有签到活动手动领，DeepSeek/Kimi/通义/元宝无签到明说；②Key模式——填Key进群真干活（智谱Flash等有免费额度）；③本地Ollama免Key。Key只存本地。</p>
+  <p class="hint">三种添加方式：①网页账号——软件内打开平台窗口登录（每账号独立登录态可多开），是否有签到活动由平台页面决定，本软件不代点、不确认到账；②Key模式——填Key进群真干活（智谱Flash等有免费额度）；③本地Ollama免Key。Key只存本地。</p>
   <input id="pool-search" placeholder="搜索昵称 / 编号 / 平台 / 角色">
   <form id="pool-form">
     <label>平台
@@ -170,7 +170,7 @@
       </select></label>
     <label>接入方式
       <select name="mode" id="pool-mode">
-        <option value="web">网页账号模式（软件内登录+签到领免费额度）</option>
+        <option value="web">网页账号模式（独立窗口登录；签到需自行查看平台）</option>
         <option value="key">Key模式（API Key，进群真干活）</option>
         <option value="local">本地模式（Ollama，免Key）</option>
       </select></label>
