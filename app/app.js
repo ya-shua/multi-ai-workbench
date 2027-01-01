@@ -648,6 +648,14 @@ async function runTask(task) {
       `成员原文仅包含本次真实 API 回复；任务记录已保存。`;
     $("#report").textContent = report; $("#drawer").hidden = false; syncPanels();
     $("#task-card").textContent = `任务：${task}\n状态：${status}`;
+    // 把真实 API 产出的任务报告保存到本地文件档案；没有任何有效回复时不造空成果。
+    if ((summary || results.length) && Array.isArray(state.files)) {
+      const safeName = String(task).replace(/[\\/:*?"<>|]/g, " ").trim().slice(0, 48) || "任务";
+      state.files.unshift({ id: "f-task-" + Date.now(), name: safeName + "-任务报告.md",
+        ver: 1, from: "监工汇总", content: report, ts: Date.now() });
+      state.files = state.files.slice(0, 100);
+      saveState();
+    }
     refreshAll();
     return report;
   } finally {
