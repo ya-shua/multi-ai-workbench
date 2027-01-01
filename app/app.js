@@ -761,7 +761,7 @@ function renderPool() {
       try {
         const r = await window.WorkbenchAPI.testConnection(acc);
         acc.usage ||= { calls: 0, prompt: 0, completion: 0, total: 0 }; acc.usage.calls++;
-        if (r.usage) acc.usage.total += r.usage.total;
+        if (r.usage) { acc.usage.prompt += r.usage.prompt; acc.usage.completion += r.usage.completion; acc.usage.total += r.usage.total; }
         acc.lastTest = "✓ " + new Date().toLocaleString(); saveState();
         out.textContent = "✓ 连通，模型回复：" + r.text.slice(0, 40);
       } catch (e) { acc.lastTest = "✗ " + e.message; saveState(); out.textContent = "✗ " + e.message; }
@@ -923,7 +923,7 @@ function renderQuota() {
     return !q || `${a.nickname} ${a.code} ${a.platform} ${quotaModel(a)} ${a.role}`.toLowerCase().includes(q);
   });
   let html = "";
-  if (!accs.length) html = `<p class="hint quota-empty">还没有账号。点右上角「＋ 账号管理」添加：选平台自动填地址和模型，粘贴你的 Key（只存本地），或选 Ollama 本地免 Key。</p>`;
+  if (!accs.length) html = `<p class="hint quota-empty">还没有账号。点右上角「＋ 账号管理」添加：选服务商并核对 API 地址、模型名，填入 Key；或配置本机 Ollama。Key 当前保存在本机且未加密。</p>`;
   else if (!list.length) html = `<p class="hint quota-empty">没有符合筛选的账号，换个关键词或状态试试。</p>`;
   else if (quotaSort === "platform" || quotaSort === "role") {
     const key = quotaSort === "platform" ? "platform" : "role", groups = {};
