@@ -77,7 +77,9 @@ ok("项目页面提供资料录入、分组查看和发布入口",
   v2Source.includes("project-knowledge-form") &&
   v2Source.includes("project-knowledge-view") &&
   v2Source.includes("publishProjectKnowledge") &&
-  v2Source.includes("saveProjectKnowledge"));
+  v2Source.includes("saveProjectKnowledge") &&
+  v2Source.includes("历史版本") &&
+  v2Source.includes("编辑并存新版本"));
 
 // 6 gitignore
 const gi=read(".gitignore");
