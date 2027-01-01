@@ -31,6 +31,10 @@ jobs:
           grep -q "return false" app/v2.js
           grep -q "board: \[\]" app/v2.js
           grep -q "quotaLedger: \[\]" app/v2.js
+          grep -q 'quotaPercent == null ? "warn"' app/app.js
+          grep -q 'f-task-' app/app.js
+          grep -q '实时榜单数据源尚未接入' app/v2.js
+          grep -q '暂无真实签到数据' app/v2.js
       - name: 确认任务完成状态依赖真实汇总
         run: grep -q 'const completed = !!summary && hung.length === 0' app/app.js
 
