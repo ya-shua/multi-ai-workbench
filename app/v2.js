@@ -796,7 +796,7 @@ function renderProjects() {
           <select class="v2-input" name="parentId"><option value="">顶层小组</option>${groups.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}</select>
           <button type="submit">添加小组</button>
         </form>
-        <p class="hint">${groups.length ? groups.map(g => esc(g.name)).join(" · ") : "还没有小组。"}</p>
+        <div class="v2-grid">${groups.map(g => { const channel = (state.channels || []).find(ch => ch.projectId === selectedId && ch.groupId === g.id && ch.source === "project"); return `<div class="v2-row"><span>${esc(g.name)}</span><button type="button" data-project-channel="${esc(channel?.id || "")}" ${channel ? "" : "disabled"}>打开群聊</button></div>`; }).join("") || '<p class="hint">还没有小组。</p>'}</div>
       </div>
       <div class="v2-card">
         <h3>新增职位</h3>
@@ -833,6 +833,11 @@ function renderProjects() {
       state.activeProjectId = created.id; saveState(); renderProjects(); notify("项目已创建。");
     } catch (error) { notify("创建失败：" + error.message); }
   };
+  body.querySelectorAll("[data-project-channel]").forEach(button => button.onclick = () => {
+    const channelId = button.dataset.projectChannel;
+    document.querySelector('.rail-btn[data-view="chat"]')?.click();
+    if (!window.openProjectChannel?.(channelId)) notify("项目群聊暂时无法打开，请刷新后重试。");
+  });
   const select = body.querySelector("#project-select");
   if (select) select.onchange = () => { state.activeProjectId = select.value; saveState(); renderProjects(); };
   const groupForm = body.querySelector("#project-group-form");
