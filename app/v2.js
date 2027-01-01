@@ -1090,7 +1090,7 @@ function render(view) {
      tutorial: renderTutorial, more: renderMore }[view] || (() => {}))();
   const TODO = { schedule: "签到说明：目前没有接入任何经过验证的平台签到适配器。网页账号只能打开官网，由用户自行查看和操作；软件不会记录虚假的签到结果。",
     phone: "手机远程联动尚未接入；本页不会生成模拟配对或在线状态。",
-    ladder: "参考信息：天梯为人工整理的大致档位，非官方分数，以各平台实际模型为准。" };
+    ladder: "实时榜单数据源尚未接入，当前不提供排名、分数或模型强弱结论。" };
   if (TODO[view]) {
     const el = document.getElementById(view + "-view");
     if (el && !el.querySelector(".todo-banner")) {
