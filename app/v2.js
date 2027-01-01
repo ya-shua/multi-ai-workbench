@@ -633,7 +633,7 @@ function renderModelCatalog() {
     </div>
     <div class="v2-card">
       <h3>把模型关联到账号</h3>
-      <p class="hint">一个账号可以关联多个模型；同一个模型也可以关联多个账号。账号是登录/额度身份，模型档案是能力标签归属。注意：当前版本先保存模型档案和账号关联；任务执行仍使用账号默认模型，按项目成员选择具体模型的派活调度尚未接入。</p>
+      <p class="hint">一个账号可以关联多个模型；同一个模型也可以关联多个账号。账号是登录/额度身份，模型档案是能力标签归属。项目成员可绑定具体模型；实际调用会校验账号与接入入口关联，校验失败不会回退默认模型。</p>
       <div class="v2-row">
         <select id="model-bind-account">${accounts.map(a => `<option value="${esc(a.id)}">${esc(a.nickname || a.code || a.id)} · ${esc(a.platform || "未知入口")}</option>`).join("")}</select>
         <select id="model-bind-version">${models.map(m => `<option value="${esc(m.id)}">${esc(m.vendor || "未知厂商")} / ${esc(m.modelId)} / ${esc(m.version || "unknown")}</option>`).join("")}</select>
@@ -758,19 +758,124 @@ function renderModelCatalog() {
   };
 }
 
-// ---------- 更多：看板 / 账本 / 文件 / 记忆 / 插件 / 手机 / 通知 ----------
+
+function renderProjects() {
+  const body = $2("#more-body");
+  const projects = state.projects || [];
+  const selectedId = state.activeProjectId && projects.some(p => p.id === state.activeProjectId)
+    ? state.activeProjectId : projects[0]?.id;
+  if (selectedId) state.activeProjectId = selectedId;
+  const project = projects.find(p => p.id === selectedId);
+  const workspace = project && window.WorkbenchDomain?.getProjectWorkspace
+    ? window.WorkbenchDomain.getProjectWorkspace(state, selectedId) : null;
+  const groups = workspace?.groups || [];
+  const roles = workspace?.roles || [];
+  body.innerHTML = `
+    <div class="v2-card">
+      <h3>新建项目</h3>
+      <form id="project-create-form" class="v2-row">
+        <input class="v2-input" name="name" required placeholder="项目名称，例如：产品研发" style="flex:1">
+        <button class="primary" type="submit">创建项目</button>
+      </form>
+    </div>
+    <div class="v2-card">
+      <h3>项目工作区</h3>
+      <div class="v2-row">
+        <select id="project-select" class="v2-input" style="flex:1">
+          ${projects.map(p => `<option value="${esc(p.id)}" ${p.id === selectedId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+        </select>
+        <span class="hint">${projects.length} 个项目</span>
+      </div>
+      ${project ? `<p class="hint">当前：${esc(project.name)}。以下小组、职位、成员和群聊入口均按项目 ID 归属。</p>` : '<p class="hint">先创建一个项目。</p>'}
+    </div>
+    ${project ? `
+      <div class="v2-card">
+        <h3>新增小组</h3>
+        <form id="project-group-form" class="v2-row">
+          <input class="v2-input" name="name" required placeholder="小组名称" style="flex:1">
+          <select class="v2-input" name="parentId"><option value="">顶层小组</option>${groups.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}</select>
+          <button type="submit">添加小组</button>
+        </form>
+        <p class="hint">${groups.length ? groups.map(g => esc(g.name)).join(" · ") : "还没有小组。"}</p>
+      </div>
+      <div class="v2-card">
+        <h3>新增职位</h3>
+        <form id="project-role-form" class="v2-row">
+          <input class="v2-input" name="name" required placeholder="职位名称，例如：研究员、审核员" style="flex:1">
+          <input class="v2-input" name="description" placeholder="职责说明" style="flex:1">
+          <button type="submit">添加职位</button>
+        </form>
+        <p class="hint">${roles.length ? roles.map(r => esc(r.name)).join(" · ") : "还没有职位。"}</p>
+      </div>
+      <div class="v2-card">
+        <h3>分配成员</h3>
+        <form id="project-member-form" class="v2-grid">
+          <label>小组<select name="groupId" required>${groups.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}</select></label>
+          <label>AI 账号<select name="accountId" required>${(state.accounts || []).map(a => `<option value="${esc(a.id)}">${esc(a.nickname || a.code || a.id)} · ${esc(a.platform || "")}</option>`).join("")}</select></label>
+          <label>职位<select name="roleId" required>${roles.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("")}</select></label>
+          <button class="primary" type="submit" ${!groups.length || !roles.length || !(state.accounts || []).length ? "disabled" : ""}>加入项目</button>
+        </form>
+        <p class="hint">同一账号可在同一小组担任多个职位；每个职位都是独立成员实例，可分别配置模型。派活遇到身份不明确时会停止，不会擅自选一个。</p>
+        <div class="v2-grid">${(workspace?.members || []).map(m => {
+          const account = (state.accounts || []).find(a => a.id === m.accountId);
+          const group = groups.find(g => g.id === m.groupId);
+          const role = roles.find(r => r.id === m.roleId);
+          return `<div class="v2-row"><span>${esc(group?.name || "小组")} · ${esc(account?.nickname || m.accountId)} · ${esc(role?.name || "职位")}</span></div>`;
+        }).join("") || '<p class="hint">尚未分配成员。</p>'}</div>
+      </div>
+    ` : ""}
+  `;
+  const projectForm = body.querySelector("#project-create-form");
+  projectForm.onsubmit = e => {
+    e.preventDefault();
+    try {
+      const created = window.WorkbenchDomain.createProject(state, new FormData(projectForm).get("name"));
+      state.activeProjectId = created.id; saveState(); renderProjects(); notify("项目已创建。");
+    } catch (error) { notify("创建失败：" + error.message); }
+  };
+  const select = body.querySelector("#project-select");
+  if (select) select.onchange = () => { state.activeProjectId = select.value; saveState(); renderProjects(); };
+  const groupForm = body.querySelector("#project-group-form");
+  if (groupForm) groupForm.onsubmit = e => {
+    e.preventDefault();
+    try {
+      const data = new FormData(groupForm);
+      window.WorkbenchDomain.createProjectGroup(state, selectedId, data.get("name"), data.get("parentId") || null);
+      saveState(); renderProjects(); notify("小组已创建，并建立项目专属群聊入口。");
+    } catch (error) { notify("创建失败：" + error.message); }
+  };
+  const roleForm = body.querySelector("#project-role-form");
+  if (roleForm) roleForm.onsubmit = e => {
+    e.preventDefault();
+    try {
+      const data = new FormData(roleForm);
+      window.WorkbenchDomain.createProjectRole(state, selectedId, data.get("name"), data.get("description"));
+      saveState(); renderProjects(); notify("职位已创建。");
+    } catch (error) { notify("创建失败：" + error.message); }
+  };
+  const memberForm = body.querySelector("#project-member-form");
+  if (memberForm) memberForm.onsubmit = e => {
+    e.preventDefault();
+    try {
+      const data = new FormData(memberForm);
+      window.WorkbenchDomain.assignProjectMember(state, selectedId, data.get("groupId"), data.get("accountId"), data.get("roleId"));
+      saveState(); renderProjects(); notify("成员已加入项目。");
+    } catch (error) { notify("分配失败：" + error.message); }
+  };
+}
+\n// ---------- 更多：看板 / 账本 / 文件 / 记忆 / 插件 / 手机 / 通知 ----------
 let moreTab = "board";
 const BOARD_COLS = [["todo","待办"],["doing","进行中"],["review","待评审"],["done","已完成"]];
 function renderMore() {
   const tabs = [["board","看板"],["ledger","账本"],["files","文件"],["memory","记忆"],
-    ["models","模型档案"],["adapters","插件"],["notify","通知"],["fav","收藏"],
+    ["models","模型档案"],["projects","项目"],["adapters","插件"],["notify","通知"],["fav","收藏"],
     ["org","组织"],["archive","档案"],["tutorial","教程"],["settings","设置"]];
   // 被搬进更多页的区块先停回停车位，避免重渲染被销毁
   const park = $2("#park");
   ["view-org","view-archive","view-settings"].forEach((id) => { const el = document.getElementById(id); if (el && park) { el.hidden = true; park.appendChild(el); } });
   const META = { board:["看板","任务待办到完成，评审打分在这里。"], ledger:["账本","用户手动录入的额度领取与消耗记录。"],
     files:["文件","AI 产出存这里，带版本可导出。"], memory:["记忆","每组的偏好与历史结论，派活自动带上。"],
-    models:["模型档案","能力标签按具体模型型号和版本维护，不按工作台品牌维护。"],
+    models:["模型档案","能力标签按具体模型型号和版本维护，不按工作台品牌维护。"], projects:["项目","独立管理项目、小组、职位和成员；项目聊天隔离仍在接入中。"],
     adapters:["适配器","网页平台专用适配器尚未接入，暂不支持自动签到或网页派活。"], notify:["通知","任务完成、额度告急、登录过期都在这里。"],
     fav:["收藏","好用的派活话术存这里，一键再发。"], org:["组织","头—组—子组，改名、加子组、设组长。"],
     archive:["档案","任务单、监工汇报与留痕记录。"], tutorial:["教程","注册与 API 申请步骤参考；免费政策以官网为准。"],
@@ -784,7 +889,7 @@ function renderMore() {
   $2("#more-view").querySelectorAll("[data-more]").forEach((b) =>
     b.onclick = () => { moreTab = b.dataset.more; renderMore(); });
   ({ board: renderBoard, ledger: renderLedger, files: renderFiles, memory: renderMemory,
-     models: renderModelCatalog, adapters: renderAdapters, notify: renderNotify, fav: renderFav,
+     models: renderModelCatalog, projects: renderProjects, adapters: renderAdapters, notify: renderNotify, fav: renderFav,
      org: () => mountSection("view-org", () => refreshTree()),
      archive: () => mountSection("view-archive"),
      settings: () => mountSection("view-settings"),
