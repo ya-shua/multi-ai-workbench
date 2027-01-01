@@ -180,6 +180,14 @@
       ensureAccountRoute(state, account);
     }
     ensureLegacyProject(state);
+    for (const project of state.projects) {
+      if (!state.channels.some((channel) => channel.projectId === project.id && !channel.groupId)) {
+        state.channels.push({
+          id: stableId("project-channel", project.id), projectId: project.id,
+          groupId: null, name: project.name + "项目总群", source: "project-overview",
+        });
+      }
+    }
     return state;
   }
 
@@ -199,6 +207,8 @@
     if (!projectName) throw new Error("项目名称不能为空");
     const project = { id: uniqueStableId("project", projectName + "::" + Date.now(), state.projects), name: projectName, status: "active", createdAt: new Date().toISOString() };
     state.projects.push(project);
+    state.channels.push({ id: stableId("project-channel", project.id), projectId: project.id,
+      groupId: null, name: project.name + "项目总群", source: "project-overview" });
     return project;
   }
   function createProjectGroup(state, projectId, name, parentId = null) {
