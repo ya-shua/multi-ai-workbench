@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
-  migrateState, linkModelToAccount, setProjectMemberModel, removeAccountBindings
+  migrateState, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, removeAccountBindings
 } = require("../app/domain.js");
 
 const legacy = {
@@ -55,6 +55,15 @@ assert.equal(memberForA1.modelVersionId, a1ModelId, "项目成员可以绑定账
 const qwenModelId = state.modelVersions.find(m => m.modelId === "qwen3-max").id;
 assert.throws(() => setProjectMemberModel(state, memberForA1.id, qwenModelId),
   /尚未关联到成员账号/, "成员不能选择其他账号的模型");
+
+// 同一账号在同一小组担任多个职位时，不得静默取第一条成员记录。
+const secondRole = { ...memberForA1, id: "member-a1-second-role", roleId: "role-reviewer", modelVersionId: null };
+state.projectMembers.push(secondRole);
+const ambiguous = resolveProjectMemberBinding(state, "a1", memberForA1.groupId);
+assert.equal(ambiguous.status, "ambiguous");
+assert.equal(ambiguous.modelVersionId, null);
+state.projectMembers.pop();
+assert.equal(resolveProjectMemberBinding(state, "a1", memberForA1.groupId).status, "unique");
 
 removeAccountBindings(state, "a2");
 assert.equal(state.accounts.some(a => a.id === "a2"), false);
