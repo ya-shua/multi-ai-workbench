@@ -184,11 +184,20 @@
   }
 
 
+  function uniqueStableId(prefix, value, items) {
+    const base = stableId(prefix, value);
+    const used = new Set(arr(items).map((item) => item && item.id));
+    if (!used.has(base)) return base;
+    let suffix = 2;
+    while (used.has(base + "-" + suffix)) suffix++;
+    return base + "-" + suffix;
+  }
+
   function createProject(state, name) {
     migrateState(state);
     const projectName = clean(name);
     if (!projectName) throw new Error("项目名称不能为空");
-    const project = { id: stableId("project", projectName + "::" + Date.now()), name: projectName, status: "active", createdAt: new Date().toISOString() };
+    const project = { id: uniqueStableId("project", projectName + "::" + Date.now(), state.projects), name: projectName, status: "active", createdAt: new Date().toISOString() };
     state.projects.push(project);
     return project;
   }
@@ -199,7 +208,7 @@
     if (!groupName) throw new Error("小组名称不能为空");
     const parent = parentId ? state.groups.find((g) => g.id === parentId && g.projectId === projectId) : null;
     if (parentId && !parent) throw new Error("上级小组不存在或不属于当前项目");
-    const group = { id: stableId("group", projectId + "::" + groupName + "::" + Date.now()), projectId, name: groupName, parentId: parent?.id || null, createdAt: new Date().toISOString() };
+    const group = { id: uniqueStableId("group", projectId + "::" + groupName + "::" + Date.now(), state.groups), projectId, name: groupName, parentId: parent?.id || null, createdAt: new Date().toISOString() };
     state.groups.push(group);
     state.channels.push({ id: stableId("channel", group.id), projectId, groupId: group.id, name: groupName + "群聊", source: "project" });
     return group;
@@ -209,7 +218,7 @@
     if (!state.projects.some((p) => p.id === projectId)) throw new Error("项目不存在");
     const roleName = clean(name);
     if (!roleName) throw new Error("职位名称不能为空");
-    const role = { id: stableId("role", projectId + "::" + roleName + "::" + Date.now()), projectId, name: roleName, description: clean(description), source: "user" };
+    const role = { id: uniqueStableId("role", projectId + "::" + roleName + "::" + Date.now(), state.roles), projectId, name: roleName, description: clean(description), source: "user" };
     state.roles.push(role);
     return role;
   }
@@ -219,7 +228,7 @@
     if (!state.groups.some((g) => g.id === groupId && g.projectId === projectId)) throw new Error("小组不存在或不属于当前项目");
     if (!state.accounts.some((a) => a.id === accountId)) throw new Error("账号不存在");
     if (!state.roles.some((r) => r.id === roleId && (r.projectId === projectId || (!r.projectId && projectId === "project-default")))) throw new Error("职位不存在或不属于当前项目");
-    const member = { id: stableId("member", projectId + "::" + groupId + "::" + accountId + "::" + roleId + "::" + Date.now()), projectId, groupId, accountId, roleId, modelVersionId: null, accessRouteId: null, sessionId: null, status: "active", source: "user" };
+    const member = { id: uniqueStableId("member", projectId + "::" + groupId + "::" + accountId + "::" + roleId + "::" + Date.now(), state.projectMembers), projectId, groupId, accountId, roleId, modelVersionId: null, accessRouteId: null, sessionId: null, status: "active", source: "user" };
     state.projectMembers.push(member);
     return member;
   }
