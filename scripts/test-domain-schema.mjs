@@ -158,6 +158,25 @@ assert.equal(getProjectKnowledge(state, projectB.id, groupB.id).some(x => x.id =
   "项目级资料应对项目内各小组可见");
 assert.equal(getProjectKnowledge(state, "project-default", null).some(x => x.id === projectWideKnowledge.id), false,
   "项目级资料仍须严格隔离其他项目");
+const taskRun = recordProjectTaskRun(state, {
+  projectId: projectB.id, groupId: groupB.id, channelId: "channel-b",
+  task: "验证项目任务历史", status: "partial", report: "有部分成果，待复核",
+  memberIds: [memberB1.id], sourceArtifactIds: [draftArtifact.id]
+});
+assert.equal(getProjectTaskRuns(state, projectB.id, groupB.id)[0].id, taskRun.id,
+  "本组可查看自己的任务记录");
+assert.equal(getProjectTaskRuns(state, projectB.id, null).some(x => x.id === taskRun.id), true,
+  "项目负责人可查看项目内任务记录");
+assert.equal(getProjectTaskRuns(state, "project-default", null).some(x => x.id === taskRun.id), false,
+  "任务记录不得跨项目泄漏");
+assert.throws(() => recordProjectTaskRun(state, {
+  projectId: "project-default", groupId: groupB.id, task: "越权记录",
+  status: "completed", report: "不允许"
+}), /任务所属小组不存在或不属于当前项目/);
+assert.throws(() => recordProjectTaskRun(state, {
+  projectId: projectB.id, groupId: groupB.id, task: "错误状态",
+  status: "unknown", report: "不允许"
+}), /任务状态无效/);
 const beforeKnowledgeVersion = privateKnowledge.version;
 saveProjectKnowledge(state, {
   id: privateKnowledge.id, projectId: projectB.id, groupId: groupB.id,
