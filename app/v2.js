@@ -872,6 +872,18 @@ function renderProjects() {
         panel.appendChild(row);
       });
     }
+    const reports = (state.projectReports || []).filter(report => report.projectId === selectedId);
+    if (reports.length) {
+      const heading = document.createElement("h4"); heading.textContent = "项目整合报告"; panel.appendChild(heading);
+      reports.forEach((report) => {
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = report.task || "项目整合报告";
+        const content = document.createElement("pre");
+        content.style.whiteSpace = "pre-wrap"; content.textContent = report.content || "";
+        details.append(summary, content); panel.appendChild(details);
+      });
+    }
     body.appendChild(panel);
     panel.querySelectorAll("[data-artifact-submit]").forEach((button) => button.onclick = () => {
       const select = panel.querySelector('[data-artifact-submitter="' + button.dataset.artifactSubmit + '"]');
