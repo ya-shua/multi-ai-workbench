@@ -151,44 +151,8 @@ const TEMPLATES = [
   { id: "blank", name: "空白模板", desc: "从零自己搭组织。", cn: [], global: [] },
 ];
 // 综合评分示例（公开榜单量级整理，非官方精确分数，待定期更新）
-const LADDER = [
-  // [完整型号, 平台, 档位, 区域, 综合评分示例, 擅长, 免费, 热门, 最新, 适合, 需代理, 版本差异]
-  ["DeepSeek V4 深度思考版","DeepSeek","V4 · 深度思考","cn",92,["推理","代码"],1,1,1,"脚本组/后端组",0,"V4 通用版的深度思考档：先想后答，推理与代码更强，速度慢一些，适合难题与脚本逻辑。"],
-  ["豆包 2.2 Pro","豆包","2.2 · Pro","cn",88,["文案","速度","制图"],1,1,1,"选题组/文案组",0,"2.2 的 Pro 档：比 2.1 文案与制图更强、响应更快，是豆包当前主力档。"],
-  ["Kimi K2","Kimi","K2 · 长文本","cn",87,["长文本","推理"],1,1,0,"资料组",0,"K2 代：长文本处理与资料整合强，适合喂长文档；日常短文案用豆包更快。"],
-  ["Today AI 国内版 · 个人智能体","Today AI","国内版 · 个人智能体","cn",85,["长文本","文案"],1,1,1,"记忆组/简报组",0,"国内个人智能体：卖点是可编辑长期记忆、早晚简报与云电脑持续执行；具体底层型号未公开，适合记偏好、盯进度、做日常管家，不替代深度推理主力。"],
-  ["DeepSeek V4 通用版","DeepSeek","V4 · 通用","cn",86,["文案","速度"],1,1,0,"文案组",0,"V4 标准档：速度快、通用均衡；复杂推理切深度思考版。"],
-  ["通义千问 Qwen3 Max","通义","Qwen3 · Max","cn",86,["代码","推理"],1,0,1,"前端组/评审组",0,"Qwen3 旗舰档 Max：代码与推理最强；Plus 档更快更省额度。"],
-  ["智谱 GLM-4.6","智谱","GLM-4.6","cn",84,["代码","推理"],1,0,0,"测试组",0,"GLM-4.6 代：代码与工具调用均衡，适合测试与评审备用。"],
-  ["豆包 2.1","豆包","2.1 · 标准","cn",83,["文案","速度"],1,0,0,"初稿",0,"上一代标准档：够用且省额度，适合初稿与批量短文案；主力建议 2.2 Pro。"],
-  ["通义千问 Qwen3 Plus","通义","Qwen3 · Plus","cn",82,["速度","文案"],1,0,0,"日常办公",0,"Qwen3 Plus 档：速度与额度更友好，日常任务够用；难题切 Max。"],
-  ["硅基流动 Qwen3 聚合版","硅基流动","聚合 · Qwen3","cn",82,["速度","代码"],1,0,0,"评审/备用",0,"聚合平台上的 Qwen3：一个 Key 调多模型，适合评审与备用顶替。"],
-  ["Ollama Qwen3 8B 本地版","Ollama","本地 · 8B","cn",68,["速度"],1,0,0,"离线兜底",0,"本地 8B 小模型：断网可用、不耗额度，能力弱于云端，只做兜底。"],
-  ["Claude Opus 4.5","Claude","Opus 4.5 · 旗舰","global",96,["推理","文案","代码"],0,1,1,"文案组/评审组",1,"Opus 4.5 旗舰档：推理与长文最强、额度最贵；日常用 Sonnet 4.5 更划算。"],
-  ["GPT-5.2","GPT","5.2 · 旗舰","global",95,["推理","代码","制图"],0,1,1,"研发/评审",1,"GPT-5.2 旗舰版：综合最强；轻量任务用 GPT-5.2 mini 省额度。"],
-  ["Gemini 3 Pro","Gemini","3 · Pro","global",93,["长文本","推理","制图"],0,1,0,"资料组",1,"Gemini 3 Pro 档：长文本与多模态强；Flash 档速度优先。"],
-  ["Grok 4.1","Grok","4.1 · 旗舰","global",91,["速度","推理"],1,1,1,"选题组",1,"Grok 4.1 旗舰版：实时热点与速度强；Fast 档更快但推理弱一些。"],
-  ["Claude Sonnet 4.5","Claude","Sonnet 4.5 · 主力","global",90,["文案","代码","速度"],1,1,0,"文案组",1,"Sonnet 4.5 主力档：文案代码均衡、速度快，日常首选；难题切 Opus 4.5。"],
-  ["Gemini 3 Flash","Gemini","3 · Flash","global",85,["速度","长文本"],1,0,1,"资料组/日常",1,"Gemini 3 Flash 档：快且省额度，适合批量整理；深度分析切 Pro。"],
-  ["GPT-5.2 mini","GPT","5.2 · mini","global",84,["速度","文案"],1,0,0,"日常办公",1,"GPT-5.2 轻量档 mini：速度快、额度省，适合日常短任务。"],
-  ["Grok 4.1 Fast","Grok","4.1 · Fast","global",83,["速度"],1,0,0,"选题组",1,"Grok 4.1 Fast 档：响应最快，适合追热点初筛；结论需旗舰版复核。"],
-  ["Claude Haiku 4.5","Claude","Haiku 4.5 · 轻量","global",80,["速度","文案"],1,0,0,"初稿/批量",1,"Haiku 4.5 轻量档：最快最省，适合批量初稿；质量要求高切 Sonnet。"],
-].map(([name,platform,tier,region,score,tags,free,hot,isNew,fit,proxy,diff]) =>
-  ({ name, platform, tier, region, score, tags, free: !!free, hot: !!hot, isNew: !!isNew, fit, proxy: !!proxy, diff }));
-const TUTORIALS = [
-  ["豆包","文案口语化、选题、制图","每日签到领额度（以平台活动为准）","手机号注册 → 登录 → 回工作台添加账号模式"],
-  ["DeepSeek","深度推理、代码、脚本逻辑","免费额度较慷慨","注册 → 登录 → 添加账号或填Key"],
-  ["Kimi","长文本、查资料","签到/活动领额度","注册 → 登录 → 添加账号"],
-  ["Today AI","长期记忆、早晚简报、云电脑持续执行","国内版免费额度（以平台活动为准）","注册国内版 → 登录 → 回工作台添加账号模式；先给最小权限，确认记忆范围再逐步授权"],
-  ["通义","代码、表格、评审","活动领额度","注册 → 登录 → 添加账号"],
-  ["智谱","代码、推理","新用户礼包额度","注册 → 登录 → 添加账号或填Key"],
-  ["硅基流动","聚合多模型、评审备用","注册送额度","注册 → 拿Key → Key模式添加"],
-  ["Ollama（本地）","离线兜底、隐私","本地运行不耗额度","装Ollama → 拉模型 → 本地模式添加"],
-];
-if (!state.adapters) state.adapters = ["豆包","DeepSeek","Kimi","通义","智谱","硅基流动","Today AI","Claude","GPT","Gemini","Grok"]
-  .map((p, i) => ({ id: "ad" + i, platform: p, version: "0.3.0", enabled: true, outdated: p === "Grok" }));
-if (!state.adapters.some((a) => a.platform === "Today AI"))
-  state.adapters.push({ id: "ad-today-ai", platform: "Today AI", version: "0.4.0", enabled: true, outdated: false });
+// 实时榜单数据源尚未接入；不再展示手工编造的分数、免费标签或排名。
+const LADDER = [];
 
 // ---------- 定时任务中心 ----------
 const SAFETY = { conservative: { label: "保守", gap: [8, 15], skip: 0.18 },
@@ -747,66 +711,26 @@ function renderTemplates() {
 // ---------- AI 天梯图 ----------
 let ladderRegion = "cn", ladderFilter = "all", ladderKw = "";
 function renderLadder() {
-  let list = LADDER.filter((m) => m.region === ladderRegion);
-  if (ladderFilter === "free") list = list.filter((m) => m.free);
-  if (ladderFilter === "paid") list = list.filter((m) => !m.free);
-  if (["推理","代码","文案","制图","长文本","速度"].includes(ladderFilter)) list = list.filter((m) => m.tags.includes(ladderFilter));
-  if (ladderKw) list = list.filter((m) => (m.name + m.platform + m.tags.join("")).toLowerCase().includes(ladderKw));
-  // 优先：热门/免费/最新/最热靠前，其次分数
-  list.sort((a, b) => ((b.hot + b.free + b.isNew) - (a.hot + a.free + a.isNew)) || b.score - a.score);
   $2("#ladder-view").innerHTML = `
-    ${pageHead("天梯", "每条标明具体型号与档位，平台与型号分开显示。综合评分示例（公开榜单量级，非官方分数）· 更新 2026-12-30。热门 / 免费 / 最新优先。")}
-    <div class="tabs">
-      <button data-lr="cn" class="${ladderRegion === "cn" ? "active" : ""}">国产榜</button>
-      <button data-lr="global" class="${ladderRegion === "global" ? "active" : ""}">全球榜</button>
-      <select id="ladder-filter" class="v2-input">
-        ${["all:全部","free:免费","paid:付费","推理:擅长推理","代码:擅长代码","文案:擅长文案","制图:擅长制图","长文本:擅长长文本","速度:速度快"]
-          .map((o) => { const [v, t] = o.split(":"); return `<option value="${v}" ${ladderFilter === v ? "selected" : ""}>${t}</option>`; }).join("")}
-      </select>
-      <input id="ladder-search" class="v2-input" placeholder="搜索模型 / 平台" value="${esc(ladderKw)}">
-    </div>
-    <div id="ladder-list">${list.map((m, i) => `
-      <div class="ladder-row" data-model="${esc(m.name)}"><div class="ladder-rank">${i + 1}</div><div>
-        <div class="ladder-top"><span class="ladder-name">${esc(m.name)}${m.hot ? '<span class="tag hot">热门</span>' : ""}${m.free ? '<span class="tag free">免费</span>' : '<span class="tag">付费</span>'}${m.isNew ? '<span class="tag new">最新</span>' : ""}</span>
-        <span class="ladder-score">${m.score}</span></div>
-        <div class="ladder-meta">平台 ${esc(m.platform)} · 档位 ${esc(m.tier)} · 擅长 ${m.tags.join(" / ")} · 适合 ${m.fit} · ${m.proxy ? "需代理" : "国内直连"}</div>
-        <div class="ladder-bar"><div class="ladder-fill" style="width:${m.score}%"></div></div>
-      </div></div>`).join("") || '<p class="hint">没有符合筛选的模型。</p>'}</div>
-    <div id="ladder-detail"></div>`;
-  $2("#ladder-view").querySelectorAll("[data-lr]").forEach((b) =>
-    b.onclick = () => { ladderRegion = b.dataset.lr; renderLadder(); });
-  $2("#ladder-filter").onchange = (e) => { ladderFilter = e.target.value; renderLadder(); };
-  $2("#ladder-search").oninput = (e) => { ladderKw = e.target.value.trim().toLowerCase(); renderLadder();
-    const inp = $2("#ladder-search"); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); };
-  $2("#ladder-view").querySelectorAll("[data-model]").forEach((row) => row.onclick = () => {
-    const m = LADDER.find((x) => x.name === row.dataset.model);
-    $2("#ladder-detail").innerHTML = `<div class="v2-card ladder-detail"><h3>${esc(m.name)}</h3>
-      <div class="kv"><span>平台 / 档位</span><span>${esc(m.platform)} · ${esc(m.tier)}</span></div>
-      <div class="kv"><span>综合评分示例</span><span>${m.score}（更新 2026-12-30，非官方分数）</span></div>
-      <div class="kv"><span>擅长 / 适合</span><span>${m.tags.join(" / ")} · ${m.fit}</span></div>
-      <div class="kv"><span>免费 / 网络</span><span>${m.free ? "有免费额度，签到可领" : "以付费为主"} · ${m.proxy ? "需自备代理" : "国内直连"}</span></div>
-      <p><b>版本差异：</b>${esc(m.diff)}</p>
-      <div class="v2-row"><button class="primary" id="ladder-add">把 ${esc(m.platform)} 加进号池</button></div></div>`;
-    $2("#ladder-add").onclick = () => { gotoView("quota"); renderPool(); $2("#pool-dialog").showModal(); };
-  });
+    ${pageHead("AI 天梯", "实时榜单和可核验评分源尚未接入。本页暂不展示排名、分数、免费标签或模型强弱结论。")}
+    <div class="v2-card">
+      <h3>暂不可用</h3>
+      <p>之前的静态示例评分不是实时测评，也没有完整可核验的数据来源，已从工作界面撤下。</p>
+      <p class="hint">后续接入后会标注数据来源、更新时间、测试方法和具体模型版本；在此之前，请以各平台官方模型说明和你自己的实测为准。</p>
+    </div>`;
 }
 
 // ---------- 新手教程 ----------
 function renderTutorial() {
   const doneCount = TUTORIALS.filter(([p]) => state.tutorialDone[p]).length;
   $2("#tutorial-view").innerHTML = `
-    ${pageHead("教程", `注册后签到领免费额度，几个号叠起来就够组团队。推荐先豆包 + DeepSeek，进阶加 Kimi、通义。已完成 ${doneCount}/${TUTORIALS.length}。`)}
+    ${pageHead("接入教程", `注册和 API 申请步骤参考。平台免费政策、额度和活动随时变化，不提供未经核实的免费额度数字。已完成 ${doneCount}/${TUTORIALS.length}。)}
     <div class="v2-grid">${TUTORIALS.map(([p, good, quota, steps]) => `
-      <div class="v2-card"><h3>${p} ${state.tutorialDone[p] ? '<span class="tag free">已完成 ✓</span>' : ""}</h3>
-      <div class="kv"><span>擅长</span><span>${good}</span></div>
-      <div class="kv"><span>签到额度</span><span>${quota}</span></div>
-      <p class="hint">注册：${steps}</p>
-      <div class="v2-row">
-        <button data-reg="${p}">直达注册（占位链接）</button>
-        <button data-done="${p}">${state.tutorialDone[p] ? "取消打勾" : "我注册好了，打勾"}</button>
-      </div></div>`).join("")}</div>`;
-  $2("#tutorial-view").querySelectorAll("[data-reg]").forEach((b) => b.onclick = () =>
-    notify(`${b.dataset.reg} 注册直达链接为占位，桌面版填官方地址后一键直达。先按卡片步骤注册。`));
+      <div class="v2-card"><h3>${esc(p)} ${state.tutorialDone[p] ? '<span class="tag free">已完成 ✓</span>' : ""}</h3>
+      <div class="kv"><span>用途参考</span><span>${esc(good)}</span></div>
+      <p class="hint">注册 / API 申请：${esc(steps)}</p>
+      <p class="hint">免费额度与签到活动请以平台官网当前显示为准，本软件不承诺固定额度。</p>
+      <div class="v2-row"><button data-done="${esc(p)}">${state.tutorialDone[p] ? "取消打勾" : "我已完成注册，打勾"}</button></div></div>`).join("")}</div>`;
   $2("#tutorial-view").querySelectorAll("[data-done]").forEach((b) => b.onclick = () => {
     state.tutorialDone[b.dataset.done] = !state.tutorialDone[b.dataset.done];
     saveState(); renderTutorial();
