@@ -20,6 +20,7 @@ jobs:
           node-version: 22
       - name: 检查 JavaScript 语法
         run: |
+          node --check app/domain.js
           node --check app/app.js
           node --check app/api.js
           node --check app/v2.js
