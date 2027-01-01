@@ -63,10 +63,53 @@ function loadState() {
   return emptyState();
 }
 let saveWarned = false;
-function saveState() {
-  try { localStorage.setItem(STATE_KEY, JSON.stringify(state)); }
-  catch (e) { if (!saveWarned) { saveWarned = true; console.warn("本地保存失败（空间可能已满）", e); } }
+function setStorageStatus(ok, error) {
+  const el = document.querySelector("#storage-status");
+  if (!el) return;
+  el.textContent = ok ? "本地保存正常" : "保存失败：请立即导出备份。原因：" + (error?.message || "存储空间不足或浏览器限制");
+  el.dataset.state = ok ? "ok" : "error";
 }
+function saveState() {
+  try {
+    localStorage.setItem(STATE_KEY, JSON.stringify(state));
+    setStorageStatus(true);
+    return true;
+  } catch (e) {
+    setStorageStatus(false, e);
+    if (!saveWarned) {
+      saveWarned = true;
+      console.error("本地保存失败，当前修改可能无法保留", e);
+      alert("重要提醒：本地保存失败！刚才的修改可能无法保留。请先导出数据备份，并检查磁盘/浏览器存储空间。");
+    }
+    return false;
+  }
+}
+function exportWorkbenchBackup() {
+  // 备份保留聊天、组织、任务和设置，但故意不导出 API Key，避免密钥落入普通文件。
+  const snapshot = JSON.parse(JSON.stringify(state));
+  (snapshot.accounts || []).forEach((account) => { account.apiKey = ""; });
+  const payload = {
+    format: "multi-ai-workbench-backup",
+    version: VERSION,
+    exportedAt: new Date().toISOString(),
+    containsApiKeys: false,
+    state: snapshot
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "multi-ai-workbench-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  alert("备份文件已生成。聊天和工作数据已包含；出于安全考虑，API Key 未写入备份，恢复后需要重新填写。");
+}
+window.exportWorkbenchBackup = exportWorkbenchBackup;
+document.addEventListener("click", (event) => {
+  if (event.target.closest("#btn-export-backup")) exportWorkbenchBackup();
+});
 function normalizePins(s) {
   s.pinned ||= {}; s.pinned.convs ||= []; s.pinned.accounts ||= []; s.pinned.board ||= [];
   s.privateChats ||= []; s.dmHistory ||= {}; s.hiddenConvs ||= [];
