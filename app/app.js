@@ -25,8 +25,9 @@ function emptyOrg() {
 function emptyState() {
   // 新装只建立空工作区，不预置示例账号、部门、任务或聊天内容。
   const org = emptyOrg();
-  return { counters: {}, accounts: [], org,
+  const fresh = { counters: {}, accounts: [], org,
     pinned: { convs: [], accounts: [], board: [] }, privateChats: [], dmHistory: {}, hiddenConvs: [] };
+  return window.WorkbenchDomain?.migrateState ? window.WorkbenchDomain.migrateState(fresh) : fresh;
 }
 let state = loadState();
 function loadState() {
@@ -88,7 +89,8 @@ function loadState() {
             pruneEmptySeeds(s.org);
           }
           if (!s.org || !Array.isArray(s.org.children)) s.org = emptyOrg();
-          normalizePins(s); return s;
+          normalizePins(s);
+          return window.WorkbenchDomain?.migrateState ? window.WorkbenchDomain.migrateState(s) : s;
         }
       }
     } catch (e) { /* 损坏数据跳过，最终建立空白工作区 */ }
@@ -145,7 +147,9 @@ async function importWorkbenchBackup(file) {
   let payload;
   try { payload = JSON.parse(await file.text()); }
   catch { alert("备份文件无法读取：请确认选择的是本软件导出的 JSON 文件。"); return; }
-  const incoming = payload?.state;
+  const rawIncoming = payload?.state;
+  const incoming = rawIncoming && window.WorkbenchDomain?.migrateState
+    ? window.WorkbenchDomain.migrateState(rawIncoming) : rawIncoming;
   if (payload?.format !== "multi-ai-workbench-backup" ||
       !incoming || !Array.isArray(incoming.accounts) ||
       !incoming.counters || typeof incoming.counters !== "object" ||
@@ -328,6 +332,7 @@ function addAccount(s, data, save = true) {
   };
   normalizeQuota(acc);
   s.accounts.push(acc);
+  if (window.WorkbenchDomain?.migrateState) window.WorkbenchDomain.migrateState(s);
   if (save) saveState();
   return acc;
 }
@@ -887,7 +892,8 @@ function renderPool() {
       const previousState = JSON.parse(JSON.stringify(state));
       const dmId = "dm:" + acc.id;
       const previousDm = history[dmId], previousUnread = unread[dmId];
-      state.accounts = state.accounts.filter((a) => a.id !== acc.id);
+      if (window.WorkbenchDomain?.removeAccountBindings) window.WorkbenchDomain.removeAccountBindings(state, acc.id);
+      else state.accounts = state.accounts.filter((a) => a.id !== acc.id);
       walkOrg(state.org, (n) => { n.memberIds = (n.memberIds || []).filter((id) => id !== acc.id); if (n.leaderId === acc.id) n.leaderId = null; });
       normalizePins(state);
       state.privateChats = state.privateChats.filter((id) => id !== acc.id);
