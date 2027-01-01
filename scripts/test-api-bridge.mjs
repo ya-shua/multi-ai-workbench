@@ -16,6 +16,7 @@ const context = {
 };
 vm.runInNewContext(source, context);
 const api = context.window.WorkbenchAPI;
+assert.equal(api.isConfigured({ mode: "key", apiBase: "https://attacker.example/path/localhost", model: "m", apiKey: "" }), false);
 
 const result = await api.callChat({
   mode: "key",
