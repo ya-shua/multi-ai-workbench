@@ -440,9 +440,10 @@
       throw new Error("授权人不是资料所属范围内的有效成员");
     }
     const role = state.roles.find((r) => r.id === member.roleId);
-    if (!role || !/(组长|负责人|项目经理|总负责人|leader)/i.test(role.name || "")) {
-      throw new Error("只有来源小组组长或项目负责人可以授权跨项目共享");
-    }
+    const allowedRole = item.groupId
+      ? /(组长|负责人|项目经理|leader)/i.test(role?.name || "")
+      : /(项目经理|总负责人|负责人|leader)/i.test(role?.name || "");
+    if (!allowedRole) throw new Error("只有来源小组组长或项目负责人可以授权跨项目共享");
     const existing = state.projectKnowledgeGrants.find((g) =>
       g.knowledgeId === item.id && g.sourceProjectId === item.projectId &&
       g.targetProjectId === targetProjectId && g.status === "active");
@@ -467,9 +468,10 @@
       throw new Error("撤销人不是资料所属范围内的有效成员");
     }
     const role = state.roles.find((r) => r.id === member.roleId);
-    if (!role || !/(组长|负责人|项目经理|总负责人|leader)/i.test(role.name || "")) {
-      throw new Error("只有来源小组组长或项目负责人可以撤销跨项目共享");
-    }
+    const allowedRole = item.groupId
+      ? /(组长|负责人|项目经理|leader)/i.test(role?.name || "")
+      : /(项目经理|总负责人|负责人|leader)/i.test(role?.name || "");
+    if (!allowedRole) throw new Error("只有来源小组组长或项目负责人可以撤销跨项目共享");
     grant.status = "revoked";
     grant.revokedByMemberId = member.id;
     grant.revokedAt = new Date().toISOString();
