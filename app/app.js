@@ -35,8 +35,41 @@ function loadState() {
       const raw = localStorage.getItem(key);
       if (raw) {
         const s = JSON.parse(raw);
-        if (s && Array.isArray(s.accounts) && s.counters && typeof s.counters === "object") {
-          s.accounts = s.accounts.filter((a) => a && a.id && a.platform);
+        if (s && Array.isArray(s.accounts)) {
+          // 旧版本或异常账号资料必须降级为“未配置”，不能让单条坏数据拖垮整个启动过程。
+          s.counters = s.counters && typeof s.counters === "object" && !Array.isArray(s.counters) ? s.counters : {};
+          s.settings = s.settings && typeof s.settings === "object" && !Array.isArray(s.settings) ? s.settings : {};
+          s.schedule = s.schedule && typeof s.schedule === "object" && !Array.isArray(s.schedule) ? s.schedule : {};
+          s.accounts = s.accounts.filter((a) => a && typeof a === "object" && !Array.isArray(a) &&
+            typeof a.id === "string" && a.id.trim() && typeof a.platform === "string" && a.platform.trim())
+            .map((a) => ({
+              ...a,
+              nickname: typeof a.nickname === "string" ? a.nickname : "",
+              code: typeof a.code === "string" ? a.code : "",
+              role: typeof a.role === "string" ? a.role : "成员",
+              apiBase: typeof a.apiBase === "string" ? a.apiBase : "",
+              model: typeof a.model === "string" ? a.model : "",
+              apiKey: typeof a.apiKey === "string" ? a.apiKey : "",
+              proxy: typeof a.proxy === "string" ? a.proxy : "",
+              mode: ["web", "key", "local", "account"].includes(a.mode) ? a.mode :
+                (typeof a.apiKey === "string" && a.apiKey ? "key" : "account"),
+              usage: a.usage && typeof a.usage === "object" && !Array.isArray(a.usage) ? a.usage :
+                { calls: 0, prompt: 0, completion: 0, total: 0 }
+            }));
+          const sanitizeOrg = (node, depth = 0) => {
+            if (!node || typeof node !== "object" || Array.isArray(node)) return emptyOrg();
+            node.id = typeof node.id === "string" ? node.id : (depth === 0 ? "root" : "group-" + depth);
+            node.name = typeof node.name === "string" ? node.name : (depth === 0 ? "监工（头）" : "未命名小组");
+            node.leaderId = typeof node.leaderId === "string" ? node.leaderId : null;
+            node.memberIds = Array.isArray(node.memberIds) ? node.memberIds.filter((id) => typeof id === "string") : [];
+            node.children = Array.isArray(node.children) ? node.children.map((child) => sanitizeOrg(child, depth + 1)) : [];
+            return node;
+          };
+          s.org = sanitizeOrg(s.org);
+          s.pinned = s.pinned && typeof s.pinned === "object" && !Array.isArray(s.pinned) ? s.pinned : {};
+          s.privateChats = Array.isArray(s.privateChats) ? s.privateChats : [];
+          s.dmHistory = s.dmHistory && typeof s.dmHistory === "object" && !Array.isArray(s.dmHistory) ? s.dmHistory : {};
+          s.hiddenConvs = Array.isArray(s.hiddenConvs) ? s.hiddenConvs : [];
           const DEMO_IDS = new Set(["a1","a2","a3","a4","a5","a6","a7","a8","a9","a10","a11"]);
           s.accounts = s.accounts.filter((a) => !(DEMO_IDS.has(a.id) && !a.apiKey && !a.apiBase));
           s.accounts.forEach((a) => { normalizeQuota(a); a.nickname ||= a.code || a.platform; a.code ||= a.platform + "-01"; a.role ||= "成员";
@@ -153,8 +186,13 @@ document.querySelector("#backup-file-input")?.addEventListener("change", (event)
   event.target.value = "";
 });
 function normalizePins(s) {
-  s.pinned ||= {}; s.pinned.convs ||= []; s.pinned.accounts ||= []; s.pinned.board ||= [];
-  s.privateChats ||= []; s.dmHistory ||= {}; s.hiddenConvs ||= [];
+  s.pinned = s.pinned && typeof s.pinned === "object" && !Array.isArray(s.pinned) ? s.pinned : {};
+  for (const key of ["convs", "accounts", "board"]) {
+    if (!Array.isArray(s.pinned[key])) s.pinned[key] = [];
+  }
+  if (!Array.isArray(s.privateChats)) s.privateChats = [];
+  if (!s.dmHistory || typeof s.dmHistory !== "object" || Array.isArray(s.dmHistory)) s.dmHistory = {};
+  if (!Array.isArray(s.hiddenConvs)) s.hiddenConvs = [];
   return s;
 }
 const isPinned = (kind, id) => (state.pinned?.[kind] || []).includes(id);
@@ -845,18 +883,30 @@ function renderPool() {
     };
     row.querySelector('[data-op="del"]').onclick = () => {
       if (!confirm(`删除 ${displayName(acc)}？编号 ${acc.code} 删除后不会复用。`)) return;
+      // 删除前留一份内存快照；如果本地保存失败，恢复账号和私聊记录，不制造“已删除”的假象。
+      const previousState = JSON.parse(JSON.stringify(state));
+      const dmId = "dm:" + acc.id;
+      const previousDm = history[dmId], previousUnread = unread[dmId];
       state.accounts = state.accounts.filter((a) => a.id !== acc.id);
       walkOrg(state.org, (n) => { n.memberIds = (n.memberIds || []).filter((id) => id !== acc.id); if (n.leaderId === acc.id) n.leaderId = null; });
       normalizePins(state);
       state.privateChats = state.privateChats.filter((id) => id !== acc.id);
-      delete state.dmHistory["dm:" + acc.id]; delete history["dm:" + acc.id]; delete unread["dm:" + acc.id];
+      delete state.dmHistory[dmId]; delete history[dmId]; delete unread[dmId];
       state.pinned.accounts = state.pinned.accounts.filter((id) => id !== acc.id);
-      state.pinned.convs = state.pinned.convs.filter((id) => id !== "dm:" + acc.id);
+      state.pinned.convs = state.pinned.convs.filter((id) => id !== dmId);
       if (state.signinQueue) state.signinQueue = state.signinQueue.filter((id) => id !== acc.id);
       if (state.quotaAlerted) delete state.quotaAlerted[acc.id];
-      if (state.appliedTemplate) state.appliedTemplate.positions.forEach((p) => { if (p.accountId === acc.id) p.accountId = null; });
-      if (current === "dm:" + acc.id) current = "all";
-      saveState(); renderPool(); refreshAll();
+      if (state.appliedTemplate && Array.isArray(state.appliedTemplate.positions)) state.appliedTemplate.positions.forEach((p) => { if (p.accountId === acc.id) p.accountId = null; });
+      if (current === dmId) current = "all";
+      if (!saveState()) {
+        state = previousState;
+        if (previousDm === undefined) delete history[dmId]; else history[dmId] = previousDm;
+        if (previousUnread === undefined) delete unread[dmId]; else unread[dmId] = previousUnread;
+        renderPool(); refreshAll();
+        alert("删除未保存成功，账号已恢复显示。请先检查本地存储空间，再重试。");
+        return;
+      }
+      renderPool(); refreshAll();
     };
     row.querySelector('[data-op="test"]').onclick = async () => {
       const out = row.querySelector(".test-result");
