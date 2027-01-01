@@ -147,6 +147,17 @@ assert.equal(getProjectKnowledge(state, projectB.id, null).length, 1,
 assert.equal(getProjectKnowledge(state, projectB.id, groupB.id).length, 1);
 assert.equal(getProjectKnowledge(state, "project-default", null).length, 0,
   "发布资料仍不得跨项目泄漏");
+const projectWideKnowledge = saveProjectKnowledge(state, {
+  projectId: projectB.id, access: "project", title: "项目级决策",
+  content: "所有小组可引用", kind: "决策", source: "项目负责人确认",
+  confidence: "已验证", verification: "已验证"
+});
+assert.equal(getProjectKnowledge(state, projectB.id, null).some(x => x.id === projectWideKnowledge.id), true,
+  "项目级资料应对项目总览可见");
+assert.equal(getProjectKnowledge(state, projectB.id, groupB.id).some(x => x.id === projectWideKnowledge.id), true,
+  "项目级资料应对项目内各小组可见");
+assert.equal(getProjectKnowledge(state, "project-default", null).some(x => x.id === projectWideKnowledge.id), false,
+  "项目级资料仍须严格隔离其他项目");
 const beforeKnowledgeVersion = privateKnowledge.version;
 saveProjectKnowledge(state, {
   id: privateKnowledge.id, projectId: projectB.id, groupId: groupB.id,
