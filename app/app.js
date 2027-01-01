@@ -108,8 +108,47 @@ function exportWorkbenchBackup() {
   alert("备份文件已生成。聊天和工作数据已包含；出于安全考虑，API Key 未写入备份，恢复后需要重新填写。");
 }
 window.exportWorkbenchBackup = exportWorkbenchBackup;
+async function importWorkbenchBackup(file) {
+  let payload;
+  try { payload = JSON.parse(await file.text()); }
+  catch { alert("备份文件无法读取：请确认选择的是本软件导出的 JSON 文件。"); return; }
+  const incoming = payload?.state;
+  if (payload?.format !== "multi-ai-workbench-backup" ||
+      !incoming || !Array.isArray(incoming.accounts) ||
+      !incoming.counters || typeof incoming.counters !== "object" ||
+      !incoming.org || !Array.isArray(incoming.org.children)) {
+    alert("备份文件格式不正确或内容不完整，没有修改当前数据。");
+    return;
+  }
+  if (!confirm("确定从这个备份恢复吗？当前聊天、组织和任务数据将被备份内容替换。建议先导出当前数据。")) return;
+  // 只在同一台设备、同一账号 ID 且平台一致时保留本机现有密钥；绝不从备份导入密钥或代理。
+  const current = new Map((state.accounts || []).map((account) => [account.id, account]));
+  incoming.accounts = incoming.accounts.filter((account) => account && account.id && account.platform).map((account) => {
+    const local = current.get(account.id);
+    return { ...account,
+      apiKey: local && local.platform === account.platform ? (local.apiKey || "") : "",
+      proxy: ""
+    };
+  });
+  if (incoming.settings && typeof incoming.settings === "object") incoming.settings.proxy = "";
+  normalizePins(incoming);
+  state = incoming;
+  if (!saveState()) {
+    alert("恢复失败：本机无法保存数据，当前页面将保留原数据。请检查存储空间。");
+    return;
+  }
+  alert("备份恢复完成。为安全起见，备份中的 API Key 和代理不会恢复；其他设备的账号需要重新填写 Key。");
+  location.reload();
+}
+window.importWorkbenchBackup = importWorkbenchBackup;
 document.addEventListener("click", (event) => {
   if (event.target.closest("#btn-export-backup")) exportWorkbenchBackup();
+  if (event.target.closest("#btn-import-backup")) document.querySelector("#backup-file-input")?.click();
+});
+document.querySelector("#backup-file-input")?.addEventListener("change", (event) => {
+  const file = event.target.files?.[0];
+  if (file) importWorkbenchBackup(file);
+  event.target.value = "";
 });
 function normalizePins(s) {
   s.pinned ||= {}; s.pinned.convs ||= []; s.pinned.accounts ||= []; s.pinned.board ||= [];
