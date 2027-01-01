@@ -157,32 +157,13 @@ const LADDER = [];
 // ---------- 定时任务中心 ----------
 const SAFETY = { conservative: { label: "保守", gap: [8, 15], skip: 0.18 },
   balanced: { label: "均衡", gap: [3, 8], skip: 0.08 }, aggressive: { label: "激进", gap: [0.5, 2], skip: 0.02 } };
-function shuffled(arr) { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-let signing = false;
-let signinRun = null; // {device,method,total,done,current,gained,failures,paused,cancelled,startedAt,etaSec,switchedOut}
-const FAIL_INFO = {
-  "验证码": { tip: "平台要求人机验证，自动签到过不了。", action: "打开验证（模拟）" },
-  "掉线": { tip: "登录已过期，需要重新扫码登录。", action: "重新登录（模拟）" },
-  "风控": { tip: "触发风控标记，建议降频、少签几天。", action: "降频处理" },
-  "接口失效": { tip: "平台改版，适配器可能失效。", action: "检查适配器更新" },
-};
-function signinTargets(onlyIds) {
-  return shuffled(state.accounts.filter((a) => a.mode === "account" && (!a.disabled || (onlyIds && onlyIds.includes(a.id)))));
-}
-function deviceLabel(d) { return d === "phone" ? "手机端" : "电脑端"; }
-function methodLabel(m) { return m === "browser" ? "内置浏览器模拟点击" : "请求签到"; }
-function recordSignin(a, add, status, reason, method, device) {
-  state.signinHistory.unshift({ ts: Date.now(), date: todayStr(), accountId: a.id, name: displayName(a),
-    platform: a.platform, add, status, reason: reason || "", method, device });
-  state.signinHistory = state.signinHistory.slice(0, 300);
-}
-function quotaFly(add, name) {
-  const el = document.createElement("div"); el.className = "quota-fly";
-  el.textContent = `+${add}% 额度到账 · ${name}`;
-  document.body.appendChild(el); setTimeout(() => el.remove(), 2400);
+// 自动签到未接入真实平台适配器：只保留明确的禁用状态，不保留旧版模拟执行器。
+async function runSignin(manual, opts = {}) {
+  notify("自动签到暂不可用：当前版本没有经过验证的平台签到接口。请打开平台官网手动查看，本软件不会伪造签到成功或额度到账。", { silent: !!opts.silent });
+  return false;
 }
 function signinProgressHtml() {
-  return '<div class="signin-progress"><b>自动签到未接入</b><p class="hint">当前没有真实签到执行器，因此不显示已签数量、成功率或预计到账。</p></div>';
+  return '<div class="signin-progress"><b>自动签到未接入</b><p class="hint">当前没有真实签到执行器，不显示已签数量、成功率或预计到账。</p></div>';
 }
 function failuresHtml() {
   return '<p class="hint">真实签到功能尚未开放；没有执行记录，不代表平台没有失败。</p>';
@@ -191,97 +172,19 @@ function weeklyReportHtml() {
   return '<div class="hint">暂无真实签到数据。接入平台适配器并完成真实签到后，这里才会显示周报。</div>';
 }
 function devicesHtml() {
-  return `<div class="device-row">
-    <div class="device-card"><b>🖥 电脑端</b><span>当前应用运行中</span></div>
-    <div class="device-card"><b>📱 手机端</b><span>未配对 · 手机远程联动尚未接入</span></div>
-    <div class="device-card"><b>签到</b><span>未接入真实平台适配器，当前不可用</span></div>
-  </div>`;
+  return '<div class="device-row"><div class="device-card"><b>电脑端</b><span>当前应用运行中</span></div><div class="device-card"><b>手机端</b><span>远程联动尚未接入</span></div><div class="device-card"><b>签到</b><span>未接入真实平台适配器</span></div></div>';
 }
-function bindSigninOps(root) {
-  if (!root) return;
-  root.querySelectorAll("[data-signin-op]").forEach((b) => b.onclick = () => {
-    if (!signinRun) return;
-    if (b.dataset.signinOp === "pause") signinRun.paused = true;
-    if (b.dataset.signinOp === "resume") signinRun.paused = false;
-    if (b.dataset.signinOp === "cancel") { signinRun.cancelled = true; signinRun.paused = false; }
-    if (b.dataset.signinOp === "retry") {
-      const ids = signinRun.failures.map((f) => f.accountId);
-      runSignin(true, { device: signinRun.device, onlyIds: ids });
-      return;
-    }
-    updateSigninUI();
-  });
-  root.querySelectorAll("[data-fail-fix]").forEach((b) => b.onclick = () => fixSigninFailure(b.dataset.failFix, b.dataset.failReason));
-  root.querySelectorAll("[data-device-toggle]").forEach((b) => b.onclick = () => {
-    const k = b.dataset.deviceToggle;
-    state.devices[k] = !state.devices[k]; saveState();
-    notify(`${k === "pcOnline" ? "电脑端" : "手机端"}已${state.devices[k] ? "上线" : "离线"}（模拟）。` +
-      (!state.devices.pcOnline && state.devices.phoneOnline ? "电脑关着，手机端照样一键签到、派活。" : ""));
-    refreshSigninViews();
-  });
-}
-function fixSigninFailure(accountId, reason) {
-  const a = byId(accountId);
-  if (a) {
-    if (reason === "掉线") a.loginStatus = "已登录";
-    if (reason === "风控") { a.risk = ""; } // 降频处理：不清号不禁用，否则失败重试进不了队列
-    if (reason === "验证码") a.captchaCleared = true;
-    if (reason === "接口失效") {
-      const ad = state.adapters.find((x) => x.platform === a.platform);
-      if (ad) ad.outdated = false;
-    }
-    saveState();
-  }
-  if (signinRun) signinRun.failures = signinRun.failures.filter((f) => !(f.accountId === accountId && f.reason === reason));
-  notify(reason === "风控" ? "已降频处理并清除风控标记，建议该号少签几天；可点失败重试。"
-    : `${reason}已处理（模拟），点「失败重试」再签一次。`);
-  refreshSigninViews(); refreshAll();
-}
+function bindSigninOps(root) { /* 当前没有可执行的签到操作 */ }
 function updateSigninUI() {
-  document.querySelectorAll(".signin-progress-slot").forEach((el) => { el.innerHTML = signinProgressHtml(); bindSigninOps(el); });
-  document.querySelectorAll(".signin-failures-slot").forEach((el) => { el.innerHTML = failuresHtml(); bindSigninOps(el); });
-  document.querySelectorAll(".devices-slot").forEach((el) => { el.innerHTML = devicesHtml(); bindSigninOps(el); });
-  const mini = $2("#signin-mini");
-  if (mini) {
-    const r = signinRun;
-    // 自动静默签到默认不显示小窗、不遮挡；手动签到显示，可点 ✕ 关闭（不取消签到）
-    mini.hidden = !(r && r.active && !r.silent && !r.miniClosed);
-    if (r && r.active && !mini.hidden) {
-      const pct = r.total ? Math.round(r.done / r.total * 100) : 0;
-      mini.innerHTML = `<button class="mini-close" title="关闭小窗（签到继续，进度去「定时」看）">✕</button>
-        <b>签到进度 ${r.done}/${r.total}</b><span>${r.paused ? "已暂停" : "当前 " + esc(r.current || "准备中")}</span>
-        <div class="sp-bar"><div class="sp-fill" style="width:${pct}%"></div></div><span class="hint">点开看详情</span>`;
-      mini.onclick = () => gotoView(r.device === "phone" ? "phone" : "schedule");
-      const closeBtn = mini.querySelector(".mini-close");
-      if (closeBtn) closeBtn.onclick = (e) => { e.stopPropagation(); r.miniClosed = true; updateSigninUI(); };
-    }
-  }
-  const shade = $2("#phone-shade-progress");
-  if (shade && signinRun) shade.innerHTML = signinProgressHtml(), bindSigninOps(shade);
+  document.querySelectorAll(".signin-progress-slot").forEach((el) => { el.innerHTML = signinProgressHtml(); });
+  document.querySelectorAll(".signin-failures-slot").forEach((el) => { el.innerHTML = failuresHtml(); });
+  document.querySelectorAll(".devices-slot").forEach((el) => { el.innerHTML = devicesHtml(); });
+  const mini = $2("#signin-mini"); if (mini) mini.hidden = true;
 }
 function refreshSigninViews() {
   if (!$2("#schedule-view").hidden) renderSchedule();
   if (!$2("#phone-view").hidden) renderPhoneApp();
   updateSigninUI();
-}
-async function browserStage(a, phase, extra) {
-  const stage = $2("#browser-stage");
-  if (!stage) { await wait(450); return; }
-  const btnText = phase === "open" ? "打开账号窗口…" : phase === "click" ? "点击「签到领额度」" :
-    phase === "done" ? extra : "关闭窗口，释放内存";
-  stage.innerHTML = `<div class="browser-win ${phase}">
-    <div class="browser-bar"><i></i><i></i><i></i><span>${esc(a.platform)} · ${esc(displayName(a))}（独立资料夹）</span></div>
-    <div class="browser-body"><div class="browser-avatar avatar-wrap">${avatarHtml(a)}</div>
-      <b>${esc(displayName(a))}</b><span class="hint">当前额度 ${a.quotaPercent == null ? "未获取" : a.quotaPercent + "%（本地手动记录）"}</span>
-      <button class="browser-signin-btn ${phase === "click" ? "clicking" : ""}" tabindex="-1">${phase === "done" ? esc(extra) : "签到领额度"}</button>
-      <span class="hint">${btnText}</span></div></div>`;
-  await wait(phase === "click" ? 500 : 350);
-}
-async function runSignin(manual, opts = {}) {
-  const silent = opts.silent !== undefined ? !!opts.silent : !manual;
-  // 当前没有经过真实平台验证的签到适配器。禁止模拟点击、随机成功率、虚构到账和写入签到历史。
-  notify("自动签到暂不可用：当前版本没有接入经过验证的平台签到接口。本软件不会伪造签到成功或增加额度，请打开对应平台手动操作。", { silent });
-  return false;
 }
 
 function renderScheduleLog() {
