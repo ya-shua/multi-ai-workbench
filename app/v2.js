@@ -895,7 +895,7 @@ function renderProjects() {
         <label>资料所属范围
           <select name="scope" class="v2-input">
             <option value="project">项目共享</option>
-            ${groups.map(g => `<option value="group" data-group="${esc(g.id)}">${esc(g.name)}（仅本组）</option>`).join("")}
+            <option value="group">小组内部资料</option>
           </select>
         </label>
         <label>所属小组（仅内部资料使用）
@@ -908,7 +908,7 @@ function renderProjects() {
         <label>来源<input name="source" class="v2-input" placeholder="例如：任务 #12、会议记录"></label>
         <label>关联任务<input name="relatedTaskId" class="v2-input" placeholder="可留空"></label>
         <label style="grid-column:1/-1">内容<textarea name="content" class="v2-input" rows="4" required placeholder="记录事实、结论、约束或交接内容"></textarea></label>
-        <button class="primary" type="submit" ${!groups.length ? "disabled" : ""}>保存资料</button>
+        <button class="primary" type="submit">保存资料</button>
       </form>
       <div class="v2-row"><label>查看资料
         <select id="project-knowledge-view" class="v2-input">
