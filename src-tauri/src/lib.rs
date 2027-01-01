@@ -55,6 +55,19 @@ fn open_account_window(
 }
 
 
+fn validate_api_url(raw: &str) -> Result<reqwest::Url, String> {
+    let parsed = reqwest::Url::parse(raw).map_err(|e| format!("API 地址不合法: {e}"))?;
+    let local_http = parsed.scheme() == "http"
+        && matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    if parsed.scheme() != "https" && !local_http {
+        return Err("API 地址必须使用 HTTPS；仅允许 localhost/127.0.0.1/::1 上的 Ollama 使用 HTTP".into());
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("API 地址不能在 URL 中嵌入用户名或密码".into());
+    }
+    Ok(parsed)
+}
+
 #[tauri::command]
 async fn api_http_post(
     url: String,
@@ -62,15 +75,7 @@ async fn api_http_post(
     body: serde_json::Value,
     timeout_ms: Option<u64>,
 ) -> Result<serde_json::Value, String> {
-    let parsed = reqwest::Url::parse(&url).map_err(|e| format!("API 地址不合法: {e}"))?;
-    let local_http = parsed.scheme() == "http"
-        && matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "::1"));
-    if parsed.scheme() != "https" && !local_http {
-        return Err("API 地址必须使用 HTTPS；仅允许 localhost/127.0.0.1/::1 上的 Ollama 使用 HTTP".into());
-    }
-    if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err("API 地址不能在 URL 中嵌入用户名或密码".into());
-    }
+    let parsed = validate_api_url(&url)?;
     let timeout = std::time::Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(1_000, 300_000));
     let client = reqwest::Client::builder()
         .timeout(timeout)
@@ -104,4 +109,30 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![open_account_window, api_http_post])
         .run(tauri::generate_context!())
         .expect("启动多AI智能工作台失败");
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::validate_api_url;
+
+    #[test]
+    fn accepts_https_api_endpoints() {
+        assert!(validate_api_url("https://api.example.com/v1/chat/completions").is_ok());
+    }
+
+    #[test]
+    fn accepts_only_loopback_http_for_ollama() {
+        assert!(validate_api_url("http://localhost:11434/api/chat").is_ok());
+        assert!(validate_api_url("http://127.0.0.1:11434/api/chat").is_ok());
+        assert!(validate_api_url("http://[::1]:11434/api/chat").is_ok());
+        assert!(validate_api_url("http://192.168.1.5:11434/api/chat").is_err());
+        assert!(validate_api_url("http://localhost.attacker.example/api/chat").is_err());
+    }
+
+    #[test]
+    fn rejects_credentials_and_non_http_schemes() {
+        assert!(validate_api_url("https://user:pass@example.com/v1").is_err());
+        assert!(validate_api_url("ftp://example.com/file").is_err());
+    }
 }
