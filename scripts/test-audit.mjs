@@ -50,6 +50,9 @@ ok("项目成员模型调用使用成员接入入口", appSource.includes("acces
 ok("项目成果先保存为草稿", appSource.includes('status: "draft"') && appSource.includes("state.sharedArtifacts.unshift"));
 ok("只有组长/负责人能正式提交", read("app/domain.js").includes("function submitProjectArtifact") && read("app/domain.js").includes("只有该小组的组长或负责人职位可以正式提交成果"));
 ok("项目共享区仅显示正式提交成果", read("app/domain.js").includes('a.status === "submitted"') && v2Source.includes("data-artifact-submit"));
+ok("项目总群有独立频道入口", appSource.includes("project-overview") && v2Source.includes("打开项目总群"));
+ok("项目整合只读取正式提交成果", appSource.includes("runProjectIntegrationTask") && appSource.includes("const submitted = workspace.artifacts || []") && appSource.includes("只读取当前项目已正式提交"));
+ok("项目整合报告独立保存", appSource.includes("state.projectReports.unshift") && appSource.includes("sourceArtifactIds"));
 
 // 6 gitignore
 const gi=read(".gitignore");
