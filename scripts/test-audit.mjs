@@ -54,6 +54,7 @@ ok("项目总群有独立频道入口", appSource.includes("project-overview") &
 ok("项目整合只读取正式提交成果", appSource.includes("runProjectIntegrationTask") && appSource.includes("const submitted = workspace.artifacts || []") && appSource.includes("只读取当前项目已正式提交"));
 ok("项目总群任务正确进入整合器", appSource.includes("(item.groupId || item.projectWide)") && appSource.includes("return runProjectIntegrationTask(task, activeProjectChannel)"));
 ok("项目整合报告独立保存", appSource.includes("state.projectReports.unshift") && appSource.includes("sourceArtifactIds"));
+ok("项目页展示已保存整合报告", v2Source.includes("state.projectReports || []") && v2Source.includes("项目整合报告"));
 
 // 6 gitignore
 const gi=read(".gitignore");
