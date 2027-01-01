@@ -88,8 +88,8 @@ async fn api_http_post(
         request = request.bearer_auth(key.trim());
     }
     let response = request.send().await.map_err(|e| {
-        if e.is_timeout() { format!("请求超时（{}秒）: {url}", timeout.as_secs()) }
-        else { format!("连接 API 失败: {url} ({e})") }
+        if e.is_timeout() { format!("请求超时（{}秒）", timeout.as_secs()) }
+        else { format!("连接 API 失败: {e}") }
     })?;
     let status = response.status();
     let raw = response.text().await.map_err(|e| format!("读取 API 响应失败: {e}"))?;
