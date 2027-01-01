@@ -449,7 +449,7 @@ function renderPhoneApp() {
   const queue = accs.filter((a) => a.mode === "account" && !a.disabled);
   const s = state.settings;
   $2("#phone-view").innerHTML = `
-    ${pageHead("手机", "电脑关机也能签到派活；自动功能全是开关，不强行控制手机。")}
+    ${pageHead("手机", "手机远程联动尚未接入；本页仅保留本机预览，不会伪造配对或签到状态。")}
     <div class="phone-layout">
       <div class="phone-side">
         <div class="v2-card"><h3>双端接管</h3><div class="devices-slot"></div></div>
@@ -467,7 +467,7 @@ function renderPhoneApp() {
         <div class="phone-head">多AI智能工作台 · 手机端</div>
         <div class="phone-body phone-app-body">
           <div class="phone-quota">
-            <div><b>${avg}%</b><span>平均额度</span></div>
+            <div><b>${avg == null ? "—" : avg + "%"}</b><span>手动记录均值</span></div>
             <div><b>${usableCount}/${accs.length}</b><span>可用账号</span></div>
             <div><b>${queue.length}</b><span>签到队列</span></div>
           </div>
