@@ -8,6 +8,7 @@ const context = {
   window: {
     __TAURI__: { core: { invoke: async (command, args) => {
       captured = { command, args };
+      if (args.url.endsWith("/api/chat")) return { message: { content: "ollama native reply" }, prompt_eval_count: 2, eval_count: 3 };
       return { choices: [{ message: { content: "native transport reply" } }], usage: { prompt_tokens: 2, completion_tokens: 3, total_tokens: 5 } };
     } } }
   },
@@ -39,7 +40,7 @@ const local = await api.callChat({
 assert.equal(captured.args.url, "http://localhost:11434/api/chat");
 assert.equal(captured.args.apiKey, null);
 assert.equal(captured.args.body.stream, false);
-assert.equal(local.text, "native transport reply");
+assert.equal(local.text, "ollama native reply");
 
 // No fallback/mock response is permitted when the desktop transport fails.
 context.window.__TAURI__.core.invoke = async () => { throw new Error("HTTP 401: invalid API key"); };
