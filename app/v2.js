@@ -921,6 +921,74 @@ function renderProjects() {
         meta.className = "hint";
         meta.textContent = "参与成员：" + (run.memberIds || []).join("、") + "；关联成果：" + (run.sourceArtifactIds || []).join("、");
         card.append(summary, meta, report);
+        if (!item.sharedFromProjectId) {
+          const shareTargets = (state.projects || []).filter(p => p.id !== selectedId);
+          if (shareTargets.length) {
+            const shareBox = document.createElement("div");
+            shareBox.className = "v2-row";
+            const targetSelect = document.createElement("select");
+            shareTargets.forEach(project => {
+              const option = document.createElement("option");
+              option.value = project.id; option.textContent = project.name;
+              targetSelect.appendChild(option);
+            });
+            const shareMembers = (workspace.members || []).filter(m =>
+              (!item.groupId || m.groupId === item.groupId) &&
+              (item.groupId
+                ? /(组长|负责人|项目经理|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || "")
+                : /(项目经理|总负责人|负责人|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || "")));
+            const memberSelect = document.createElement("select");
+            shareMembers.forEach(m => {
+              const option = document.createElement("option"); option.value = m.id;
+              const account = (state.accounts || []).find(a => a.id === m.accountId);
+              option.textContent = (account?.nickname || m.accountId) + " · " + (roles.find(r => r.id === m.roleId)?.name || "");
+              memberSelect.appendChild(option);
+            });
+            const shareButton = document.createElement("button");
+            shareButton.type = "button"; shareButton.textContent = "授权共享到项目";
+            shareButton.disabled = !shareMembers.length;
+            shareButton.onclick = () => {
+              try {
+                window.WorkbenchDomain.shareProjectKnowledge(state, item.id, targetSelect.value, memberSelect.value);
+                saveState(); renderProjects(); notify("已建立跨项目资料授权。");
+              } catch (error) { notify("授权失败：" + error.message); }
+            };
+            shareBox.append(targetSelect, memberSelect, shareButton);
+            card.appendChild(shareBox);
+          }
+          const activeGrants = (state.projectKnowledgeGrants || []).filter(g =>
+            g.knowledgeId === item.id && g.sourceProjectId === selectedId && g.status === "active");
+          activeGrants.forEach(grant => {
+            const grantRow = document.createElement("div");
+            grantRow.className = "v2-row";
+            const targetName = state.projects.find(p => p.id === grant.targetProjectId)?.name || grant.targetProjectId;
+            const grantLabel = document.createElement("span");
+            grantLabel.textContent = "已授权：" + targetName;
+            const revokeSelect = document.createElement("select");
+            const revokers = (workspace.members || []).filter(m =>
+              (!item.groupId || m.groupId === item.groupId) &&
+              (item.groupId
+                ? /(组长|负责人|项目经理|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || "")
+                : /(项目经理|总负责人|负责人|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || "")));
+            revokers.forEach(m => {
+              const option = document.createElement("option"); option.value = m.id;
+              const account = (state.accounts || []).find(a => a.id === m.accountId);
+              option.textContent = (account?.nickname || m.accountId) + " · " + (roles.find(r => r.id === m.roleId)?.name || "");
+              revokeSelect.appendChild(option);
+            });
+            const revokeButton = document.createElement("button");
+            revokeButton.type = "button"; revokeButton.textContent = "撤销授权";
+            revokeButton.disabled = !revokers.length;
+            revokeButton.onclick = () => {
+              try {
+                window.WorkbenchDomain.revokeProjectKnowledgeShare(state, grant.id, revokeSelect.value);
+                saveState(); renderProjects(); notify("跨项目授权已撤销。");
+              } catch (error) { notify("撤销失败：" + error.message); }
+            };
+            grantRow.append(grantLabel, revokeSelect, revokeButton);
+            card.appendChild(grantRow);
+          });
+        }
         list.appendChild(card);
       });
     };
@@ -981,7 +1049,7 @@ function renderProjects() {
         title.textContent = item.title + " · v" + item.version;
         const meta = document.createElement("p");
         meta.className = "hint";
-        meta.textContent = [item.kind, item.access === "project" ? "项目共享" : "小组内部", item.confidence, item.verification, item.source].filter(Boolean).join(" · ");
+        meta.textContent = [item.kind, item.sharedFromProjectId ? "来自项目：" + (state.projects.find(p => p.id === item.sharedFromProjectId)?.name || item.sharedFromProjectId) : item.access === "project" ? "项目共享" : "小组内部", item.confidence, item.verification, item.source].filter(Boolean).join(" · ");
         const content = document.createElement("p");
         content.textContent = item.content;
         details.append(title, meta, content);
@@ -1001,24 +1069,26 @@ function renderProjects() {
           details.appendChild(historyDetails);
         }
         card.appendChild(details);
-        const editButton = document.createElement("button");
-        editButton.type = "button"; editButton.textContent = "编辑并存新版本";
-        editButton.onclick = () => {
-          const nextTitle = prompt("资料标题", item.title);
-          if (nextTitle === null) return;
-          const nextContent = prompt("资料内容", item.content);
-          if (nextContent === null) return;
-          try {
-            window.WorkbenchDomain.saveProjectKnowledge(state, {
-              id: item.id, projectId: selectedId, groupId: item.groupId,
-              access: item.access, title: nextTitle, content: nextContent,
-              kind: item.kind, source: item.source, confidence: item.confidence,
-              verification: item.verification, relatedTaskId: item.relatedTaskId,
-            });
-            saveState(); renderProjects(); notify("资料已更新，旧版本已保留。");
-          } catch (error) { notify("更新失败：" + error.message); }
-        };
-        card.appendChild(editButton);
+        if (!item.sharedFromProjectId) {
+          const editButton = document.createElement("button");
+          editButton.type = "button"; editButton.textContent = "编辑并存新版本";
+          editButton.onclick = () => {
+            const nextTitle = prompt("资料标题", item.title);
+            if (nextTitle === null) return;
+            const nextContent = prompt("资料内容", item.content);
+            if (nextContent === null) return;
+            try {
+              window.WorkbenchDomain.saveProjectKnowledge(state, {
+                id: item.id, projectId: selectedId, groupId: item.groupId,
+                access: item.access, title: nextTitle, content: nextContent,
+                kind: item.kind, source: item.source, confidence: item.confidence,
+                verification: item.verification, relatedTaskId: item.relatedTaskId,
+              });
+              saveState(); renderProjects(); notify("资料已更新，旧版本已保留。");
+            } catch (error) { notify("更新失败：" + error.message); }
+          };
+          card.appendChild(editButton);
+        }
         if (item.access === "group") {
           const publishers = (workspace.members || []).filter(m => m.groupId === item.groupId &&
             /(组长|负责人|项目经理|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || ""));
