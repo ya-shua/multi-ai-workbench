@@ -55,16 +55,8 @@ for (const k of Object.keys(D.devices)) if (state.devices[k] === undefined) stat
 state.signinQueue ||= [];
 if (!Array.isArray(state.customTemplates)) state.customTemplates = [];
 if (!Array.isArray(state.signinHistory)) {
-  // 演示用近 6 天签到历史（真实版由桌面/手机执行记录写入）
+  // 只保留真实执行记录；旧版自动生成的演示记录不迁移。
   state.signinHistory = [];
-  const demoNames = [["监工（DeepSeek-01）","DeepSeek"],["文案组长（豆包-01）","豆包"],["小前端（Kimi-01）","Kimi"],["样式通义（通义-01）","通义"]];
-  for (let d = 6; d >= 1; d--) demoNames.forEach(([name, platform], i) => {
-    const ts = Date.now() - d * 86400000 + i * 420000;
-    const fail = (d === 3 && i === 1) ? "验证码" : (d === 5 && i === 2) ? "接口失效" : "";
-    state.signinHistory.push({ ts, date: localDateStr(new Date(ts)), accountId: "", name, platform,
-      add: fail ? 0 : 8 + ((d + i * 3) % 12), status: fail ? "fail" : "ok", reason: fail,
-      method: i % 2 ? "request" : "browser", device: i % 2 ? "phone" : "pc" });
-  });
 }
 for (const a of state.accounts) {
   a.mode ||= a.apiKey ? "key" : (a.platform.includes("Ollama") ? "local" : "account");
