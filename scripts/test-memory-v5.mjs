@@ -29,8 +29,13 @@ assert.equal(newer.status, "待审");
 assert.equal(db.entries[0].content, "第二版结论");
 assert.equal(M.approve(db, newer.entry.id).status, "人批入库");
 assert.equal(db.entries[0].content, "第四版结论");
-assert.equal(M.approve(db, stale.entry.id).status, "冲突已变化，需重新核对");
+assert.equal(M.approve(db, stale.entry.id).status, "冲突已变化，需驳回并重新提议");
 assert.equal(db.entries[0].content, "第四版结论");
+// Repeated approval must remain blocked; the proposal baseline is immutable.
+assert.equal(M.approve(db, stale.entry.id).status, "冲突已变化，需驳回并重新提议");
+assert.equal(db.entries[0].content, "第四版结论");
+assert.equal(stale.entry.comparison.old.content, "第二版结论");
+assert.equal(stale.entry.comparison.current.content, "第四版结论");
 
 // If the old version is deleted while a conflict waits, require one re-review,
 // then allow the user to approve the new value as a fresh entry.
