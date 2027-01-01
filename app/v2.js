@@ -55,8 +55,10 @@ for (const k of Object.keys(D.devices)) if (state.devices[k] === undefined) stat
 state.signinQueue ||= [];
 if (!Array.isArray(state.customTemplates)) state.customTemplates = [];
 if (!Array.isArray(state.signinHistory)) {
-  // 只保留真实执行记录；旧版自动生成的演示记录不迁移。
   state.signinHistory = [];
+} else {
+  // 清除旧版本生成的演示签到记录（accountId 为空）；只保留可追溯到真实账号的执行记录。
+  state.signinHistory = state.signinHistory.filter((item) => item && item.accountId);
 }
 for (const a of state.accounts) {
   a.mode ||= a.apiKey ? "key" : (a.platform.includes("Ollama") ? "local" : "account");
