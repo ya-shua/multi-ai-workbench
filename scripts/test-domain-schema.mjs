@@ -168,6 +168,8 @@ assert.equal(privateKnowledge.version, beforeKnowledgeVersion + 1,
   "资料更新必须递增版本");
 assert.equal(state.projectKnowledgeHistory.some(x => x.knowledgeId === privateKnowledge.id),
   true, "资料更新和发布必须保留历史版本");
+assert.equal(state.projectKnowledgeHistory.some(x => x.knowledgeId === privateKnowledge.id && x.confidence === "已验证" && x.verification === "已验证"),
+  true, "历史版本必须保留可信度和验证状态");
 assert.throws(() => saveProjectKnowledge(state, {
   id: privateKnowledge.id, projectId: "project-default", title: "跨项目覆盖", content: "不允许"
 }), /资料不存在或不属于当前项目/);
