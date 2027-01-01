@@ -754,9 +754,90 @@ window.WorkbenchDM = { isDM, sendPrivate };
 
 let running = false;
 const taskQueue = [];
+async function runProjectChannelTask(task, channel) {
+  running = true;
+  const channelId = channel.id;
+  const workspace = window.WorkbenchDomain.getProjectWorkspace(state, channel.projectId);
+  const group = workspace.groups.find((g) => g.id === channel.groupId);
+  const allMembers = workspace.members.filter((m) => m.groupId === channel.groupId && m.status !== "disabled");
+  const available = allMembers.map((member) => ({
+    member, account: byId(member.accountId),
+    role: workspace.roles.find((r) => r.id === member.roleId)
+  })).filter((entry) => entry.account && usable(entry.account));
+  const unavailable = allMembers.filter((m) => !byId(m.accountId) || !usable(byId(m.accountId)));
+  say(channelId, "你", task, { me: true });
+  if (!available.length) {
+    const report = "项目任务未执行：当前小组没有通过真实连通验证的可用成员。请检查成员账号、API 配置和测试状态。";
+    say(channelId, "监工", report, { sys: true });
+    $("#task-card").textContent = "任务：" + task + "\n状态：未执行（项目组无可用成员）";
+    running = false;
+    const next = taskQueue.shift();
+    if (next) setTimeout(() => runTask(next.task).then(next.resolve), 300);
+    return report;
+  }
+  try {
+    const coordinator = available.find((x) => /(组长|负责人|项目经理|leader)/i.test(x.role?.name || "")) || available[0];
+    const workers = available.filter((x) => x.member.id !== coordinator.member.id);
+    const results = [], hung = unavailable.map((m) => "成员 " + m.id + " 账号不可用");
+    $("#task-card").textContent = "项目任务：" + task + "\n状态：执行中…\n项目：" + workspace.project.name + " / " + (group?.name || "小组");
+    say(channelId, "监工", "收到。任务限定在「" + workspace.project.name + " · " + (group?.name || "小组") + "」，按成员职位分别执行，不读取其他项目或小组的聊天记录。");
+    for (const entry of workers) {
+      const roleName = entry.role?.name || "成员";
+      const answer = await speak(entry.account, channelId,
+        "任务：「" + task + "」。你在项目「" + workspace.project.name + "」的小组「" + (group?.name || "小组") + "」担任「" + roleName + "」。这是你的独立职位身份。请直接提交负责部分的可交付成果，不要只写计划。若同一账号有其他职位，不要代替其他职位作答。",
+        { modelVersionId: entry.member.modelVersionId || null, accessRouteId: entry.member.accessRouteId || null, roleName });
+      if (answer) results.push("【" + roleName + " · " + entry.account.nickname + "】\n" + answer);
+      else hung.push(roleName + "（调用失败）");
+    }
+    let summary = null;
+    if (workers.length && results.length) {
+      const roleName = coordinator.role?.name || "项目负责人";
+      summary = await speak(coordinator.account, channelId,
+        "任务：「" + task + "」。你在项目「" + workspace.project.name + "」的小组「" + (group?.name || "小组") + "」担任「" + roleName + "」，请只根据本组本次任务的成员成果进行整合，不要引用其他项目或小组的内部聊天。\n" + results.join("\n\n").slice(0, 8000),
+        { modelVersionId: coordinator.member.modelVersionId || null, accessRouteId: coordinator.member.accessRouteId || null, roleName });
+    } else if (!workers.length) {
+      const roleName = coordinator.role?.name || "成员";
+      summary = await speak(coordinator.account, channelId,
+        "任务：「" + task + "」。你在项目「" + workspace.project.name + "」的小组「" + (group?.name || "小组") + "」担任「" + roleName + "」。请独立完成并输出可交付成果。",
+        { modelVersionId: coordinator.member.modelVersionId || null, accessRouteId: coordinator.member.accessRouteId || null, roleName });
+    }
+    if (workers.length && !results.length) hung.push("没有收到成员成果");
+    const completed = !!summary && hung.length === 0;
+    const partial = !!summary || results.length > 0;
+    const status = completed ? "待组长提交" : partial ? "部分完成，待检查" : "未完成";
+    const report = "项目「" + workspace.project.name + "」/小组「" + (group?.name || "小组") + "」任务「" + task + "」" + status + "。\n" +
+      (summary ? "本组负责人整合：\n" + summary + "\n" : "负责人整合未成功，不能提交正式成果。\n") +
+      (results.length ? "成员成果：\n" + results.join("\n\n") + "\n" : "没有成员成果。\n") +
+      (hung.length ? "未完成：" + hung.join("、") + "\n" : "") +
+      "本次任务只使用当前项目小组成员的真实 API 回复。";
+    $("#report").textContent = report; $("#drawer").hidden = false; syncPanels();
+    $("#task-card").textContent = "项目任务：" + task + "\n状态：" + status;
+    if (partial) {
+      state.sharedArtifacts ||= [];
+      state.sharedArtifacts.unshift({
+        id: "artifact-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+        projectId: channel.projectId, groupId: channel.groupId, task,
+        name: String(task).replace(/[\\/:*?"<>|]/g, " ").trim().slice(0, 48) + "-小组成果.md",
+        content: report, status: "draft", createdAt: new Date().toISOString(),
+        createdByMemberId: coordinator.member.id
+      });
+      state.sharedArtifacts = state.sharedArtifacts.slice(0, 200);
+      saveState();
+      say(channelId, "监工", "本组成果已保存为待提交草稿。只有本组组长/负责人正式提交后，才会进入项目共享成果区供整合使用。");
+    }
+    refreshAll();
+    return report;
+  } finally {
+    running = false;
+    const next = taskQueue.shift();
+    if (next) setTimeout(() => runTask(next.task).then(next.resolve), 300);
+  }
+}
 async function runTask(task) {
   if (running) { say("all", "", `上一个任务还在跑，「${task}」已排队，监工汇报完自动接着干。`, { sys: true });
     return new Promise((resolve) => taskQueue.push({ task, resolve })); }
+  const activeProjectChannel = channels().find((item) => item.id === current && item.projectId && item.groupId);
+  if (activeProjectChannel) return runProjectChannelTask(task, activeProjectChannel);
   const ready = state.accounts.filter(usable);
   say("all", "你", task, { me: true });
   if (!ready.length) {
