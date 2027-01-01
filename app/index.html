@@ -74,6 +74,8 @@
         <p id="storage-status" class="hint" aria-live="polite">本地保存状态将在首次修改后显示</p>
         <p class="hint">建议定期导出备份。备份包含聊天、组织和任务数据，但不包含 API Key；更换电脑或重装前请先备份。</p>
         <button id="btn-export-backup" class="wide">导出数据备份（不含 API Key）</button>
+        <button id="btn-import-backup" class="wide">从备份恢复数据</button>
+        <input id="backup-file-input" type="file" accept="application/json,.json" hidden>
       </div>
       <button id="btn-restore" class="wide">清空本地数据</button>
     </section>
