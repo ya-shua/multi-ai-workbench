@@ -72,6 +72,9 @@ const roleB = createProjectRole(state, projectB.id, "架构师", "负责技术�
 const memberB1 = assignProjectMember(state, projectB.id, groupB.id, "a1", roleB.id);
 const memberB2 = assignProjectMember(state, projectB.id, groupB.id, "a1", roleB.id);
 assert.notEqual(memberB1.id, memberB2.id, "同一账号可以建立独立职位实例");
+setProjectMemberModel(state, memberB1.id, a1ModelId);
+assert.equal(memberB1.modelVersionId, a1ModelId, "第一个职位可以单独绑定模型");
+assert.equal(memberB2.modelVersionId, null, "同账号的第二个职位不能被第一个职位的模型设置覆盖");
 assert.equal(resolveProjectMemberBinding(state, "a1", groupB.id, projectB.id).status, "ambiguous",
   "同组多职位必须保持身份区分，不能随意选择");
 const workspaceB = getProjectWorkspace(state, projectB.id);
