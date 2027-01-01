@@ -682,7 +682,7 @@ function renderLadder() {
 function renderTutorial() {
   const doneCount = TUTORIALS.filter(([p]) => state.tutorialDone[p]).length;
   $2("#tutorial-view").innerHTML = `
-    ${pageHead("接入教程", `注册和 API 申请步骤参考。平台免费政策、额度和活动随时变化，不提供未经核实的免费额度数字。已完成 ${doneCount}/${TUTORIALS.length}。)}
+    ${pageHead("接入教程", `注册和 API 申请步骤参考。平台免费政策、额度和活动随时变化，不提供未经核实的免费额度数字。已完成 ${doneCount}/${TUTORIALS.length}。`)}
     <div class="v2-grid">${TUTORIALS.map(([p, good, quota, steps]) => `
       <div class="v2-card"><h3>${esc(p)} ${state.tutorialDone[p] ? '<span class="tag free">已完成 ✓</span>' : ""}</h3>
       <div class="kv"><span>用途参考</span><span>${esc(good)}</span></div>
