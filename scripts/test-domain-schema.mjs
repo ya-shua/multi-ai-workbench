@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
-  migrateState, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, removeAccountBindings
+  migrateState, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, removeAccountBindings
 } = require("../app/domain.js");
 
 const legacy = {
@@ -64,6 +64,31 @@ assert.equal(ambiguous.status, "ambiguous");
 assert.equal(ambiguous.modelVersionId, null);
 state.projectMembers.pop();
 assert.equal(resolveProjectMemberBinding(state, "a1", memberForA1.groupId).status, "unique");
+
+
+const projectB = createProject(state, "独立项目 B");
+const groupB = createProjectGroup(state, projectB.id, "研发组");
+const roleB = createProjectRole(state, projectB.id, "架构师", "负责技术方案");
+const memberB1 = assignProjectMember(state, projectB.id, groupB.id, "a1", roleB.id);
+const memberB2 = assignProjectMember(state, projectB.id, groupB.id, "a1", roleB.id);
+assert.notEqual(memberB1.id, memberB2.id, "同一账号可以建立独立职位实例");
+assert.equal(resolveProjectMemberBinding(state, "a1", groupB.id, projectB.id).status, "ambiguous",
+  "同组多职位必须保持身份区分，不能随意选择");
+const workspaceB = getProjectWorkspace(state, projectB.id);
+assert.equal(workspaceB.groups.length, 1);
+assert.equal(workspaceB.members.length, 2);
+assert.equal(workspaceB.channels.length, 1);
+assert.equal(workspaceB.artifacts.length, 0);
+const workspaceA = getProjectWorkspace(state, "project-default");
+assert.equal(workspaceA.groups.some(g => g.id === groupB.id), false,
+  "项目工作区不得混入其他项目的小组");
+assert.equal(workspaceA.members.some(m => m.id === memberB1.id), false,
+  "项目工作区不得混入其他项目的成员");
+assert.equal(workspaceA.channels.some(c => c.projectId === projectB.id), false,
+  "项目工作区不得混入其他项目的群聊");
+assert.throws(() => createProjectGroup(state, "missing-project", "错误小组"), /项目不存在/);
+assert.throws(() => assignProjectMember(state, "project-default", groupB.id, "a1", roleB.id),
+  /小组不存在或不属于当前项目/);
 
 removeAccountBindings(state, "a2");
 assert.equal(state.accounts.some(a => a.id === "a2"), false);
