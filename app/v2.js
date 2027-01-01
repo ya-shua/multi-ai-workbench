@@ -816,15 +816,17 @@ function renderBoard() {
   });
 }
 function renderLedger() {
-  const max = Math.max(1, ...state.quotaLedger.flatMap((d) => [d.in, d.out]));
+  const hasData = Array.isArray(state.quotaLedger) && state.quotaLedger.length > 0;
+  const max = Math.max(1, ...(state.quotaLedger || []).flatMap((d) => [d.in, d.out]));
   $2("#more-body").innerHTML = `
-    <div class="v2-card"><h3>近 7 天领取 vs 消耗</h3>
-    <div class="chart">${state.quotaLedger.map((d) => `
+    <div class="v2-card"><h3>额度领取与消耗</h3>
+    ${hasData ? `<div class="chart">${state.quotaLedger.map((d) => `
       <div class="chart-col"><span>+${d.in}</span><div class="chart-bar" style="height:${d.in / max * 78}px"></div>
-      <div class="chart-bar out" style="height:${d.out / max * 78}px"></div><span>-${d.out}</span><span>${d.day}</span></div>`).join("")}
-    </div><p class="hint">绿柱领取，橙柱消耗。</p></div>
+      <div class="chart-bar out" style="height:${d.out / max * 78}px"></div><span>-${d.out}</span><span>${esc(d.day)}</span></div>`).join("")}
+    </div><p class="hint">这里只显示用户确认并录入的记录，不会自动估算或伪造到账。</p>`
+      : '<p class="hint">暂无真实额度领取/消耗记录。平台额度查询和自动签到尚未接入。</p>'}</div>
     ${sectionTitle("领取记录")}<div class="v2-card">
-    <div class="log-list">${state.ledgerLog.slice(0, 40).join("\n") || "暂无签到记录，去「定时」一键签到。"}</div></div>`;
+    <div class="log-list">${(state.ledgerLog || []).slice(0, 40).map(esc).join("\\n") || "暂无真实签到记录。"}</div></div>`;
 }
 function renderFiles() {
   $2("#more-body").innerHTML = `
@@ -835,7 +837,7 @@ function renderFiles() {
       <p>来源：${esc(f.from)} · ${new Date(f.ts).toLocaleString()}</p>
       <p>${esc(f.content.slice(0, 120))}${f.content.length > 120 ? "…" : ""}</p>
       <div class="v2-row"><button data-fexport="${f.id}">导出</button>
-      <button data-fver="${f.id}">存新版本</button><button class="btn-text danger" data-fdel="${f.id}">删除</button></div></div>`).join("") || '<p class="hint">暂无文件，任务完成后产出自动存入。</p>'}
+      <button data-fver="${f.id}">存新版本</button><button class="btn-text danger" data-fdel="${f.id}">删除</button></div></div>`).join("") || '<p class="hint">暂无文件。成功完成的群聊任务报告会自动存入这里，也可以手动新建文件。</p>'}
     </div>`;
   $2("#file-add").onclick = () => {
     const name = prompt("文件名", "新产出.md"); if (!name) return;
