@@ -778,15 +778,11 @@ async function openPlatformWindow(acc) {
 }
 async function signinAccount(acc, out) {
   const info = window.WorkbenchAPI.WEB_PLATFORMS[acc.platform];
-  const kind = acc.signin || info?.signin || "none";
-  if (kind === "none") {
-    const msg = `${displayName(acc)}：${acc.platform} 没有签到活动（${info?.note || "网页免费聊"}），不用签。`;
-    if (out) out.textContent = msg; say("all", "", msg, { sys: true }); return msg;
-  }
   const opened = await openPlatformWindow(acc);
-  if (!opened) return "打开失败";
-  // 仅打开网页，不代表已签到；不写入签到时间或成功记录。
+  if (!opened) return "打开平台页面失败";
+  // 打开网页不等于登录成功、签到成功或额度到账；不写入任何签到历史。
   const msg = `${displayName(acc)} 已打开官方平台页面。${info?.note || "请以平台页面实际显示为准。"} 本软件不会代点签到，也不会记录为已签到。`;
+  if (out) out.textContent = msg;
   say("all", "", msg, { sys: true });
   return msg;
 }
