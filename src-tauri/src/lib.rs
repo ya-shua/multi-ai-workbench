@@ -54,9 +54,49 @@ fn open_account_window(
     Ok(())
 }
 
+
+#[tauri::command]
+async fn api_http_post(
+    url: String,
+    api_key: Option<String>,
+    body: serde_json::Value,
+    timeout_ms: Option<u64>,
+) -> Result<serde_json::Value, String> {
+    let local_http = url.starts_with("http://localhost")
+        || url.starts_with("http://127.0.0.1")
+        || url.starts_with("http://[::1]");
+    if !url.starts_with("https://") && !local_http {
+        return Err("API 地址必须使用 HTTPS；仅允许本机 Ollama 使用 HTTP".into());
+    }
+    let timeout = std::time::Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(1_000, 300_000));
+    let client = reqwest::Client::builder()
+        .timeout(timeout)
+        .build()
+        .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))?;
+    let mut request = client.post(&url).json(&body);
+    if let Some(key) = api_key.filter(|k| !k.trim().is_empty()) {
+        request = request.bearer_auth(key.trim());
+    }
+    let response = request.send().await.map_err(|e| {
+        if e.is_timeout() { format!("请求超时（{}秒）: {url}", timeout.as_secs()) }
+        else { format!("连接 API 失败: {url} ({e})") }
+    })?;
+    let status = response.status();
+    let raw = response.text().await.map_err(|e| format!("读取 API 响应失败: {e}"))?;
+    let value: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|_| format!("API 返回的不是 JSON（HTTP {status}）: {}", raw.chars().take(240).collect::<String>()))?;
+    if !status.is_success() {
+        let detail = value.get("error").and_then(|e| e.get("message")).and_then(|v| v.as_str())
+            .or_else(|| value.get("message").and_then(|v| v.as_str()))
+            .unwrap_or("无详细错误信息");
+        return Err(format!("API 返回 HTTP {status}: {detail}"));
+    }
+    Ok(value)
+}
+
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![open_account_window])
+        .invoke_handler(tauri::generate_handler![open_account_window, api_http_post])
         .run(tauri::generate_context!())
         .expect("启动多AI智能工作台失败");
 }
