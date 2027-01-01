@@ -162,6 +162,9 @@ assert.equal(grant.status, "active");
 const crossProjectCopy = getProjectKnowledge(state, "project-default", null).find(x => x.shareGrantId === grant.id);
 assert.equal(crossProjectCopy.sharedFromProjectId, projectB.id,
   "目标项目只能通过显式授权引用来源资料");
+assert.throws(() => revokeProjectKnowledgeShare(state, grant.id, leadMember.id),
+  /只有来源小组组长或项目负责人可以撤销跨项目共享/,
+  "项目共享资料只能由项目负责人撤销跨项目授权");
 revokeProjectKnowledgeShare(state, grant.id, managerMember.id);
 assert.equal(getProjectKnowledge(state, "project-default", null).some(x => x.shareGrantId === grant.id), false,
   "撤销授权后目标项目立即失去资料读取权限");
