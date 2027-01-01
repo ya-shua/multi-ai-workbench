@@ -10,9 +10,9 @@ function statusBar(){
   const render=()=>{
     const accs=state.accounts||[];
     const usableN=accs.filter(a=>typeof usable==="function"?usable(a):(!a.disabled&&a.quotaPercent>0)).length;
-    const avg=accs.length?Math.round(accs.reduce((s,a)=>s+(a.quotaPercent||0),0)/accs.length):0;
+    const avg=accs.reduce((s,a)=>s+(a.usage?.calls||0),0);
     const t=state.schedule?.signinTime||state.schedule?.time||"未设置";
-    bar.innerHTML=`<span>可用账号 <b>${usableN}/${accs.length}</b></span><span>平均额度 <b>${avg}%</b></span><span>自动签到 <b>${t}</b>（静默）</span><span>右键会话可置顶 · Ctrl+K 搜索 · ? 快捷键</span>`;
+    bar.innerHTML=`<span>可用账号 <b>${usableN}/${accs.length}</b></span><span>总调用 <b>${avg} 次</b></span><span>签到/手机遥控 <b>待做</b></span><span>右键会话可置顶 · Ctrl+K 搜索 · ? 快捷键</span>`;
   };
   render();setInterval(render,5000);
 }
@@ -20,12 +20,12 @@ function statusBar(){
 function welcome(){
   const msgs=q("#messages");if(!msgs||q("#welcome-card")||sessionStorage.getItem("welcome-closed")||msgs.children.length>2)return;
   const card=document.createElement("div");card.id="welcome-card";card.className="welcome-card";
-  card.innerHTML=`<h3>今天让团队干什么？</h3><p>选模板组队、签到领额度，或直接在下方给监工发任务。</p>
+  card.innerHTML=`<h3>今天让团队干什么？</h3><p>先添加真账号（API Key 或本地 Ollama），再在下方发任务，成员真调用干活。</p>
   <button id="qa-close" style="float:right" title="关闭">✕</button><div class="quick-actions">
     <button data-go="templates">套工作模板</button>
-    <button data-go="schedule">一键签到领额度</button>
-    <button data-go="quota">看账号额度</button>
-    <button id="qa-demo">看演示任务</button>
+    <button data-go="quota">添加AI账号</button>
+    <button data-go="templates">看工作模板</button>
+    <button id="qa-demo">添加AI账号</button>
   </div>`;
   msgs.prepend(card);
   card.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));

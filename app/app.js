@@ -1,7 +1,7 @@
 // 多AI智能工作台 v0.1.2：组织树（可编辑）/ 群聊 / 任务流 / 号池管理 / 真实 API 接入
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const STATE_KEY = "workbench-state-v3";
 const OLD_STATE_KEY = "workbench-state-v2";
 const QUOTA_LABEL = { available: "可用", low: "低额度", empty: "没额度" };
@@ -33,30 +33,13 @@ function demoOrg() {
   };
 }
 function demoState() {
-  const mk = (id, platform, seq, nickname, role, quotaPercent = 80) => ({
-    id, platform, seq, code: `${platform}-${String(seq).padStart(2, "0")}`,
-    nickname, role, quotaPercent, quota: quotaStatusOf(quotaPercent),
-    disabled: false, apiBase: "", model: "", apiKey: "", proxy: "", mode: platform.includes("Ollama")?"local":"account", loginStatus:"已登录", modelName:"", risk:"", avatarId:"", avatarCustom:"",
-  });
-  return {
-    counters: { DeepSeek: 5, Kimi: 2, "通义": 2, "智谱": 2, "豆包": 3, "硅基流动": 2, "Today AI": 2 },
-    accounts: [
-      mk("a1", "DeepSeek", 1, "监工", "头 / 监工", 92),
-      mk("a2", "DeepSeek", 2, "研发组长", "组长", 78),
-      mk("a3", "Kimi", 1, "小前端", "前端组长 / 前端", 64),
-      mk("a4", "通义", 1, "样式通义", "前端", 47),
-      mk("a5", "DeepSeek", 3, "后端大深", "后端", 85),
-      Object.assign(mk("a6", "智谱", 1, "边界智谱", "后端", 15), { risk: "验证码频繁" }),
-      mk("a7", "豆包", 1, "文案组长", "组长", 71),
-      Object.assign(mk("a8", "豆包", 2, "初稿豆包", "文案", 56), { loginStatus: "已掉线" }),
-      mk("a9", "DeepSeek", 4, "口语深深", "文案", 33),
-      mk("a10", "硅基流动", 1, "挑毛病硅基", "评审", 88),
-      mk("a11", "Today AI", 1, "晨光管家", "记忆 / 简报", 88),
-    ],
-    org: demoOrg(), pinned: { convs: [], accounts: [], board: [] }, privateChats: [], dmHistory: {}, hiddenConvs: [],
-  };
+  // 真实版默认空号池：不塞假账号。组织骨架保留，成员等用户添加真账号后自己编组。
+  const org = demoOrg();
+  const strip = (n) => { n.leaderId = null; n.memberIds = []; (n.children||[]).forEach(strip); };
+  strip(org);
+  return { counters: {}, accounts: [], org,
+    pinned: { convs: [], accounts: [], board: [] }, privateChats: [], dmHistory: {}, hiddenConvs: [] };
 }
-
 let state = loadState();
 function loadState() {
   for (const key of [STATE_KEY, OLD_STATE_KEY]) {
@@ -66,7 +49,14 @@ function loadState() {
         const s = JSON.parse(raw);
         if (s && Array.isArray(s.accounts) && s.counters && typeof s.counters === "object") {
           s.accounts = s.accounts.filter((a) => a && a.id && a.platform);
-          s.accounts.forEach((a) => { normalizeQuota(a); a.nickname ||= a.code || a.platform; a.code ||= a.platform + "-01"; a.role ||= "成员"; });
+          const DEMO_IDS = new Set(["a1","a2","a3","a4","a5","a6","a7","a8","a9","a10","a11"]);
+          s.accounts = s.accounts.filter((a) => !(DEMO_IDS.has(a.id) && !a.apiKey && !a.apiBase));
+          s.accounts.forEach((a) => { normalizeQuota(a); a.nickname ||= a.code || a.platform; a.code ||= a.platform + "-01"; a.role ||= "成员";
+            a.usage ||= { calls: 0, prompt: 0, completion: 0, total: 0 }; });
+          const alive = new Set(s.accounts.map((a) => a.id));
+          const clean = (n) => { if (n.leaderId && !alive.has(n.leaderId)) n.leaderId = null;
+            n.memberIds = (n.memberIds || []).filter((id) => alive.has(id)); (n.children || []).forEach(clean); };
+          if (s.org) clean(s.org);
           if (!s.org || !Array.isArray(s.org.children)) s.org = demoOrg();
           normalizePins(s); return s;
         }
@@ -214,6 +204,7 @@ function addAccount(s, data, save = true) {
     quota: "available", disabled: false,
     apiBase: data.apiBase || "", model: data.model || "",
     apiKey: data.apiKey || "", proxy: data.proxy || "", avatarId: data.avatarId || "", avatarCustom: "", mode: data.mode || (data.apiKey?"key":"account"), loginStatus: data.mode==="key"?"Key已配置":data.mode==="local"?"本地就绪":"待登录", modelName: data.modelName || data.model || "", risk:"",
+    usage: { calls: 0, prompt: 0, completion: 0, total: 0 }, lastTest: "", loginUrl: data.loginUrl || "", signin: data.signin || "", lastSignin: "",
   };
   normalizeQuota(acc);
   s.accounts.push(acc);
@@ -225,10 +216,11 @@ const FOREIGN_PLATFORMS = ["Muse","GPT","Gemini","Grok","Claude","ChatGPT"];
 const isForeign = (a) => a && FOREIGN_PLATFORMS.some((p) => a.platform.includes(p));
 const proxyOk = (a) => !isForeign(a) || !!(a.proxy || (typeof state !== "undefined" && state.settings && (state.settings.followProxy && state.settings.proxyDetected)));
 const loggedOut = (a) => !!a && (a.mode || "account") === "account" && ["已掉线","登录过期","待登录"].includes(a.loginStatus);
-const usable = (a) => a && !a.disabled && !loggedOut(a) && a.quotaPercent > 0 && proxyOk(a);
-const statusText = (a) => a.disabled ? `停用 · ${a.quotaPercent}%` : a.quotaPercent <= 0 ? "没额度 0%" : `${QUOTA_LABEL[a.quota]} ${a.quotaPercent}%`;
+const usable = (a) => a && !a.disabled && window.WorkbenchAPI.isConfigured(a);
+const statusText = (a) => a.disabled ? "已停用" : window.WorkbenchAPI.isConfigured(a) ? `已配置 · 调用 ${a.usage?.calls || 0} 次`
+  : a.mode === "web" ? "网页账号（登录/签到用，绑Key才能进群干活）" : "未配置（填地址/模型/Key）";
 const displayName = (a) => a ? `${a.nickname}（${a.code}）` : "（账号已删除）";
-const hasKey = (a) => !!(a && a.apiBase && a.apiKey);
+const hasKey = (a) => window.WorkbenchAPI.isConfigured(a);
 
 // ---------- 组织树（可改名 / 新增子组 / 设组长 / 加成员 / 解散） ----------
 function walkOrg(node, fn, parent = null, depth = 0) {
@@ -350,7 +342,7 @@ function channels() {
     const a = byId(accId); if (!a) continue;
     list.push({ id: "dm:" + accId, name: "私聊 · " + a.nickname, dm: true, accountId: accId,
       color: avatarColor(a.nickname),
-      members: `${a.platform} · ${a.code} · ${a.role} · 额度 ${a.quotaPercent}%${loggedOut(a) ? " · 已掉线" : ""}` });
+      members: `${a.platform} · ${a.code} · ${a.role} · ${statusText(a)}` });
   }
   normalizePins(state);
   const visible = list.filter((c) => c.id === "all" || !state.hiddenConvs.includes(c.id));
@@ -492,68 +484,54 @@ function say(channel, who, text, opts = {}) {
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// 成员发言：填了 key 走真实 API，失败回退模拟并提示；无 key 全模拟
-async function speak(acc, channel, simText, promptText) {
-  if (!acc) return;
-  if (hasKey(acc)) {
-    say(channel, "", `${displayName(acc)} 正在用真实 API（${acc.platform}）思考…`, { sys: true });
-    try {
-      const text = await window.WorkbenchAPI.callChat(acc, [
-        { role: "system", content: `你是多AI智能工作台里的一名成员，昵称${acc.nickname}，角色${acc.role}。用中文简短发言，100字以内，不要客套。` },
-        { role: "user", content: promptText },
-      ]);
-      say(channel, displayName(acc), text.trim() || simText);
-      return;
-    } catch (e) {
-      say(channel, "", `${displayName(acc)} 真实 API 调用失败（${e.message}），已回退模拟回复。检查 API 地址/key/模型名或网络。`, { sys: true });
-    }
+// 成员发言：只走真实 API。失败报真实错误并返回 null，绝不假回复。
+async function speak(acc, channel, promptText) {
+  if (!acc) return null;
+  if (!window.WorkbenchAPI.isConfigured(acc)) {
+    say(channel, "", `${displayName(acc)} 还没配置好（缺 API 地址/模型/Key，本地 Ollama 缺地址/模型），跳过。去「用量 → 账号管理」补齐。`, { sys: true });
+    return null;
   }
-  say(channel, displayName(acc), simText);
+  say(channel, "", `${displayName(acc)} 正在调用 ${acc.platform}（${acc.model}）…`, { sys: true });
+  try {
+    const r = await window.WorkbenchAPI.callChat(acc, [
+      { role: "system", content: `你是多AI智能工作台里的一名成员，昵称${acc.nickname}，角色${acc.role}。用中文发言，内容要能直接交付，不要客套。` },
+      { role: "user", content: promptText },
+    ]);
+    acc.usage ||= { calls: 0, prompt: 0, completion: 0, total: 0 };
+    acc.usage.calls++;
+    if (r.usage) { acc.usage.prompt += r.usage.prompt; acc.usage.completion += r.usage.completion; acc.usage.total += r.usage.total; }
+    acc.lastTest = "✓ " + new Date().toLocaleString();
+    saveState();
+    say(channel, displayName(acc), r.text.trim());
+    return r.text.trim();
+  } catch (e) {
+    acc.lastTest = "✗ " + e.message;
+    saveState();
+    say(channel, "", `${displayName(acc)} 调用失败：${e.message}`, { sys: true });
+    return null;
+  }
 }
 
 // 派活选人：跳过停用/掉线/没额度/无代理并说明换号；掉线只在用到时提示，不常驻打扰
 function skipReason(a) {
   if (a.disabled) return "已停用";
-  if (loggedOut(a)) return "已掉线，请重新登录";
-  if (a.quotaPercent <= 0) return "没额度（0%）";
-  if (!proxyOk(a)) return "无代理";
+  if (!window.WorkbenchAPI.isConfigured(a)) return "未配置";
   return "不可用";
 }
-function promptRelogin(a) {
-  const msg = `${displayName(a)}已掉线，请重新登录。已自动换号继续任务。`;
-  if (window.WorkbenchV2?.notify) window.WorkbenchV2.notify(msg);
-  else {
-    const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
-    document.body.appendChild(t); setTimeout(() => t.remove(), 4200);
-  }
-}
+function promptRelogin(a) { /* 账号模式未接入，无掉线概念 */ }
 function pickWorker(candidateIds, channel, jobLabel) {
   const skipped = [];
   for (const id of candidateIds) {
     const a = byId(id);
     if (usable(a)) {
-      for (const sk of skipped) {
-        say(channel, "监工", `${displayName(sk)}${skipReason(sk)}，跳过，${jobLabel}换 ${displayName(a)}（额度 ${a.quotaPercent}%）顶上。`);
-        if (loggedOut(sk)) promptRelogin(sk);
-      }
-      if (a.quotaPercent < quotaThreshold()) say(channel, "监工",
-        `提醒：${displayName(a)} 额度只剩 ${a.quotaPercent}%，低于提醒阈值 ${quotaThreshold()}%，省着点用。`);
+      for (const sk of skipped)
+        say(channel, "监工", `${displayName(sk)}${skipReason(sk)}，跳过，${jobLabel}换 ${displayName(a)} 顶上。`);
       return a;
     }
     if (a) skipped.push(a);
   }
-  for (const sk of skipped) {
-    const sub = state.accounts.find((a) => a.platform === sk.platform && usable(a) && !candidateIds.includes(a.id));
-    if (sub) {
-      say(channel, "监工", `${displayName(sk)}${skipReason(sk)}，跳过，${jobLabel}换同平台的 ${displayName(sub)}（额度 ${sub.quotaPercent}%）顶上。`);
-      if (loggedOut(sk)) promptRelogin(sk);
-      return sub;
-    }
-  }
-  for (const sk of skipped) {
+  for (const sk of skipped)
     say(channel, "监工", `${displayName(sk)}${skipReason(sk)}，跳过；${jobLabel}暂时没人能顶，先挂起。`);
-    if (loggedOut(sk)) promptRelogin(sk);
-  }
   return null;
 }
 
@@ -576,14 +554,21 @@ async function sendPrivate(text) {
   say(current, "你", text, { me: true });
   if (!a) { say(current, "", "这个账号已被删除，私聊无法继续。", { sys: true }); return; }
   if (!usable(a)) {
-    say(current, "", `${displayName(a)}${skipReason(a)}，暂时回不了。${loggedOut(a) ? "重新登录后再来。" : "恢复额度/启用后可继续私聊。"}`, { sys: true });
-    if (loggedOut(a)) promptRelogin(a);
+    say(current, "", `${displayName(a)}${skipReason(a)}，回不了。去「用量 → 账号管理」补齐配置或启用。`, { sys: true });
     return;
   }
-  await wait(600);
-  await speak(a, current,
-    `收到，我是${a.nickname}（${a.role}）。你说的「${text.slice(0, 40)}」我先记下；要正式干活，点右上「转任务派活」，监工会组织各组一起上。`,
-    `用户私聊你：「${text}」。以你的角色身份简短回复，给出你的看法或下一步建议。`);
+  const hist = (history[current] || []).slice(-12).map((m) => ({
+    role: m.me ? "user" : "assistant", content: m.text }));
+  say(current, "", `${displayName(a)} 正在调用 ${a.platform}（${a.model}）…`, { sys: true });
+  try {
+    const r = await window.WorkbenchAPI.callChat(a, [
+      { role: "system", content: `你是${a.nickname}，角色${a.role}。用中文简短自然地回复。` }, ...hist]);
+    a.usage ||= { calls: 0, prompt: 0, completion: 0, total: 0 };
+    a.usage.calls++;
+    if (r.usage) { a.usage.prompt += r.usage.prompt; a.usage.completion += r.usage.completion; a.usage.total += r.usage.total; }
+    saveState();
+    say(current, displayName(a), r.text.trim());
+  } catch (e) { say(current, "", `调用失败：${e.message}`, { sys: true }); }
 }
 window.openPrivateChat = openPrivateChat;
 window.WorkbenchDM = { isDM, sendPrivate };
@@ -593,80 +578,73 @@ const taskQueue = [];
 async function runTask(task) {
   if (running) { say("all", "", `上一个任务还在跑，「${task}」已排队，监工汇报完自动接着干。`, { sys: true });
     return new Promise((resolve) => taskQueue.push({ task, resolve })); }
+  const ready = state.accounts.filter(usable);
+  say("all", "你", task, { me: true });
+  if (!ready.length) {
+    say("all", "", "还没有能进群干活的账号（群聊真调用走 API Key / 本地 Ollama；网页账号是登录签到用的，绑 Key 后也能进群）。点「添加AI账号」填 Key 测试连通后再发任务。", { sys: true });
+    $("#task-card").textContent = `任务：${task}\n状态：无可用账号，未执行`;
+    return null;
+  }
   running = true;
   try {
     const orgHead = byId(state.org.leaderId);
-    const head = usable(orgHead) ? orgHead
-      : [...state.accounts].filter(usable).sort((x, y) => y.quotaPercent - x.quotaPercent)[0] || orgHead;
-    if (orgHead && head && head.id !== orgHead.id)
-      say("all", "", `监工 ${displayName(orgHead)}${skipReason(orgHead)}，本轮由 ${displayName(head)} 代班监工。`, { sys: true });
-    const headName = head ? displayName(head) : "监工";
-    say("all", "你", task, { me: true });
-    $("#task-card").textContent = `任务：${task}\n状态：监工拆分中…\n开始：${new Date().toLocaleString()}`;
+    const head = usable(orgHead) ? orgHead : ready[0];
+    const headName = displayName(head);
+    $("#task-card").textContent = `任务：${task}\n状态：执行中…\n开始：${new Date().toLocaleString()}`;
     const groups = (state.org.children || []).filter((g) => g && g.id);
-    const workGroups = groups.filter((g) => !/评审/.test(g.name));
-    const reviewGroups = groups.filter((g) => /评审/.test(g.name));
-    await wait(500);
-    if (head && usable(head)) await speak(head, "all",
-      groups.length ? `收到。按当前组织拆活：${groups.map((g) => g.name).join("、")}，各组在自己频道开工，评审换人，最后我汇总汇报。派活前先看额度，没额度/停用/掉线的号跳过换人。`
-        : "收到，但当前组织还没有组。先去「模板」套一个，或「更多→组织」加组加成员，我再派活。",
-      `用户发布任务：「${task}」。你是监工，在总群宣布按组织分组（${groups.map((g) => g.name).join("、") || "暂无组"}）拆分派活。`);
-    else say("all", headName, "监工账号当前不可用（没额度/停用/掉线/无代理），先去号池恢复，或换个号当头。", { sys: false });
-    $("#task-card").textContent = `任务：${task}\n状态：已派活（${groups.map((g) => g.name).join("/") || "无组"}）`;
+    const groupIds = (g) => { const ids = [g.leaderId, ...(g.memberIds || [])];
+      walkOrg(g, (n, p, d) => { if (d > 0) ids.push(n.leaderId, ...(n.memberIds || [])); });
+      return [...new Set(ids.filter(Boolean))]; };
+    const workGroups = groups.filter((g) => !/评审/.test(g.name) && groupIds(g).some((id) => usable(byId(id))));
+    const reviewGroups = groups.filter((g) => /评审/.test(g.name) && groupIds(g).some((id) => usable(byId(id))));
     const results = [], hung = [];
-    const groupWorkers = new Map();
-    const assigned = new Set(head ? [head.id] : []);
-    const mentioned = state.accounts.filter((a) => task.includes("@" + a.nickname));
-    if (mentioned.length) say("all", headName, `点名收到：${mentioned.map((a) => "@" + a.nickname).join(" ")} 优先派活。`);
-    for (const g of workGroups) {
-      const cand = [...new Set([g.leaderId, ...(g.memberIds || [])].filter(Boolean))];
-      // 子组成员也算本组人手
-      const sub = []; walkOrg(g, (n, p, d) => { if (d > 0) sub.push(n.leaderId, ...(n.memberIds || [])); });
-      const allCand = [...new Set([...cand, ...sub].filter(Boolean))];
-      const leader = g.leaderId ? pickWorker([g.leaderId, ...allCand], g.id, `${g.name}组长活`) : null;
-      const mentionIds = mentioned.map((a) => a.id).filter((id) => !assigned.has(id));
-      const workerCand = [...mentionIds, ...allCand].filter((id) => !assigned.has(id) && (!leader || id !== leader.id));
-      const worker = pickWorker(workerCand, g.id, `${g.name}的活`) || (leader && !assigned.has(leader.id) ? leader : null);
-      if (worker) assigned.add(worker.id);
-      groupWorkers.set(g.id, { leader, worker });
-      if (!worker) { hung.push(g.name); results.push(`· ${g.name}：无人可用，挂起`); continue; }
-      if (leader && leader.id !== worker.id) await speak(leader, g.id,
-        `${g.name}接单。${worker.nickname} 主攻，我统计进度上报。`,
-        `任务「${task}」${g.name}接单，你是组长，宣布分工。`);
-      await speak(worker, g.id,
-        `${g.name}开工：围绕「${task.slice(0, 30)}」先给可交付的初版，卡点随时在群里喊。`,
-        `任务「${task}」，你在${g.name}，说你的开工计划和交付物。`);
-      await wait(350);
-      results.push(`· ${g.name}：${worker.nickname} 交付初版${leader && leader.id !== worker.id ? "，组长统计上报" : ""}`);
+    if (workGroups.length) {
+      say("all", headName, `收到。按组织分工：${workGroups.map((g) => g.name).join("、")}${reviewGroups.length ? "，评审组复核" : ""}，最后我汇总。`);
+      const authors = new Set();
+      for (const g of workGroups) {
+        const worker = pickWorker(groupIds(g).filter((id) => id !== head.id).concat(groupIds(g)), g.id, `${g.name}的活`);
+        if (!worker) { hung.push(g.name); continue; }
+        authors.add(worker.id);
+        const text = await speak(worker, g.id,
+          `任务：「${task}」。你在「${g.name}」，角色${worker.role}。直接给出你负责部分的成果（方案/文案/代码/结论），不要只说计划。`);
+        if (text) results.push(`【${g.name} · ${worker.nickname}】\n${text}`);
+        else hung.push(g.name);
+      }
+      for (const g of reviewGroups) {
+        const cand = groupIds(g).filter((id) => !authors.has(id));
+        const reviewer = pickWorker(cand.length ? cand : groupIds(g), g.id, "评审活");
+        if (!reviewer || authors.has(reviewer.id)) { hung.push(g.name + "（无评审人）"); continue; }
+        const text = await speak(reviewer, g.id,
+          `任务：「${task}」。各组成果如下，挑毛病、提具体修改意见：\n${results.join("\n\n").slice(0, 6000)}`);
+        if (text) results.push(`【评审 · ${reviewer.nickname}】\n${text}`);
+      }
+    } else {
+      // 没编组：所有可用账号依次真回复，监工汇总
+      const workers = ready.filter((a) => a.id !== head.id);
+      say("all", headName, workers.length
+        ? `收到。${workers.map((a) => a.nickname).join("、")} 依次发言，我最后汇总。`
+        : "收到，我一个人干。");
+      for (const w of workers) {
+        const text = await speak(w, "all",
+          `任务：「${task}」。你的角色是${w.role}，直接给出你的成果或看法，简洁能落地。`);
+        if (text) results.push(`【${w.nickname}（${w.role}）】\n${text}`);
+        else hung.push(w.nickname);
+      }
     }
-    let reviewed = false;
-    for (const g of reviewGroups) {
-      const cand = [...new Set([g.leaderId, ...(g.memberIds || [])].filter(Boolean))];
-      const authorIds = new Set([...groupWorkers.values()].map((x) => x.worker?.id).filter(Boolean));
-      const authorPlatforms = new Set([...authorIds].map((id) => byId(id)?.platform).filter(Boolean));
-      // 评审换人：作者不审自己，优先不同平台
-      const sorted = cand.filter((id) => !authorIds.has(id))
-        .sort((x, y) => (authorPlatforms.has(byId(x)?.platform) ? 1 : 0) - (authorPlatforms.has(byId(y)?.platform) ? 1 : 0));
-      const reviewer = pickWorker(sorted.length ? sorted : cand, g.id, "评审活");
-      if (reviewer && !authorIds.has(reviewer.id)) {
-        reviewed = true;
-        await speak(reviewer, g.id,
-          "评审意见：交付物方向对，细节再收紧一版；有争议处标出来源，别拍脑袋。其他通过。",
-          `任务「${task}」各组已交付，你是评审（与作者不同人），提两条具体意见。`);
-        results.push(`· ${g.name}：${reviewer.nickname} 评审（换人${authorPlatforms.has(reviewer.platform) ? "" : "、不同平台"}），意见已反馈`);
-      } else { hung.push(g.name); results.push(`· ${g.name}：无人可用或只有作者本人，未评审`); }
+    let summary = null;
+    if (results.length) {
+      summary = await speak(head, "all",
+        `任务：「${task}」。成员成果如下，汇总成最终交付：结论先行，合并重复，指出分歧和下一步。\n${results.join("\n\n").slice(0, 8000)}`);
+    } else if (ready.length === 1) {
+      summary = await speak(head, "all", `任务：「${task}」。直接给出完整成果。`);
     }
-    for (const g of workGroups) {
-      const { leader } = groupWorkers.get(g.id) || {};
-      if (leader) say(g.id, displayName(leader), `上报监工：${g.name}进度 100%，交付完成，无卡点。`);
-    }
-    await wait(400);
-    const report = `任务「${task}」${hung.length ? "部分完成" : "已完成"}。\n` + results.join("\n") +
-      (hung.length ? `\n· 挂起：${hung.join("、")}（账号没额度/停用/掉线/无代理，去号池加号、恢复额度或重新登录）` : "") +
-      `\n档案已留痕，可在汇报抽屉或「更多 → 档案」回溯全过程。`;
-    say("all", headName, "整理完毕，单独向你汇报，见右侧抽屉「监工汇报」。");
+    const report = `任务「${task}」${hung.length ? "部分完成" : "已完成"}。\n` +
+      (summary ? `监工汇总：\n${summary}\n` : "监工汇总失败，见群里错误信息。\n") +
+      (hung.length ? `未完成：${hung.join("、")}（见各频道错误信息）\n` : "") +
+      `各成员原文在对应频道，档案已留痕。`;
     $("#report").textContent = report; $("#drawer").hidden = false; syncPanels();
-    $("#task-card").textContent = `任务：${task}\n状态：${hung.length ? "部分完成（有挂起）" : "已完成并汇报"}`;
+    $("#task-card").textContent = `任务：${task}\n状态：${hung.length ? "部分完成" : "已完成并汇报"}`;
+    refreshAll();
     return report;
   } finally {
     running = false;
@@ -680,7 +658,7 @@ $("#composer").onsubmit = (e) => {
   const v = $("#task-input").value.trim();
   if (v) { $("#task-input").value = ""; if (isDM()) sendPrivate(v); else runTask(v); }
 };
-$("#btn-demo").onclick = () => runTask("做一个校园防钓鱼邮件宣传方案");
+$("#btn-demo").onclick = () => { renderPool(); $("#pool-dialog").showModal(); };
 
 // ---------- 号池管理 ----------
 function renderPoolSummary() {
@@ -709,14 +687,11 @@ function renderPool() {
       return `<div class="pool-row${usable(a) ? "" : " grey"}" data-id="${a.id}">
         <div class="pool-main"><span class="pool-avatar">${avatarHtml(a)}</span><b>${esc(a.nickname)}</b> <span class="badge">${esc(a.code)}</span>
         <span class="badge">${esc(a.role)}</span><span class="badge ${qCls}">${statusText(a)}</span>
-        <span class="hint">${hasKey(a) ? "已填key，真实调用" : "模拟模式"}</span>
+        <span class="hint">${hasKey(a) ? `真实调用 · ${esc(a.model)} · Key ${esc(window.WorkbenchAPI.maskKey(a.apiKey))}` : a.mode === "web" ? `网页账号 · ${esc(window.WorkbenchAPI.WEB_PLATFORMS[a.platform]?.note || "")}${a.lastSignin ? " · 上次签到 " + esc(a.lastSignin) : ""}` : "未配置，不能干活"}</span>
         <span class="test-result hint"></span></div>
         <div class="pool-ops">
-          <label class="hint quota-edit">额度
-            <input type="range" data-op="quota-range" min="0" max="100" value="${a.quotaPercent}">
-            <input type="number" data-op="quota-num" min="0" max="100" value="${a.quotaPercent}">%
-          </label>
-          <button data-op="dm">私聊</button><button data-op="avatar">换头像</button><button data-op="rename">改昵称</button>
+          <span class="hint">调用 ${a.usage?.calls || 0} 次 · token ${a.usage?.total || 0}</span>
+          ${a.mode === "web" ? `<button data-op="open-web">打开平台窗口</button><button data-op="signin">签到</button>` : ""}<button data-op="dm">私聊</button><button data-op="avatar">换头像</button><button data-op="rename">改昵称</button>
           <button data-op="edit">API设置</button>
           <button data-op="toggle">${a.disabled ? "启用" : "禁用"}</button>
           <button data-op="test">测试连通性</button>
@@ -727,12 +702,10 @@ function renderPool() {
 
   document.querySelectorAll(".pool-row").forEach((row) => {
     const acc = byId(row.dataset.id);
-    const qRange = row.querySelector('[data-op="quota-range"]');
-    const qNum = row.querySelector('[data-op="quota-num"]');
-    const applyQuota = (v) => { setQuotaPercent(acc, v); saveState(); renderPool(); refreshAll(); window.WorkbenchV2?.checkQuotaAlerts?.(); };
-    qRange.oninput = () => { qNum.value = qRange.value; };
-    qRange.onchange = () => applyQuota(qRange.value);
-    qNum.onchange = () => applyQuota(qNum.value);
+    const ow = row.querySelector('[data-op="open-web"]');
+    if (ow) ow.onclick = () => openPlatformWindow(acc);
+    const si = row.querySelector('[data-op="signin"]');
+    if (si) si.onclick = () => signinAccount(acc, row.querySelector(".test-result"));
     row.querySelector('[data-op="dm"]').onclick = () => { $("#pool-dialog").close(); openPrivateChat(acc.id); };
     row.querySelector('[data-op="avatar"]').onclick = () => openAvatarPicker(acc.id);
     row.oncontextmenu = (e) => { e.preventDefault(); showContextMenu(e.clientX, e.clientY, [
@@ -749,11 +722,13 @@ function renderPool() {
       if (apiBase === null) return;
       const model = prompt("模型名（如 deepseek-chat）", acc.model);
       if (model === null) return;
-      const apiKey = prompt("API Key（只存本地 localStorage，留空=模拟模式）", acc.apiKey);
+      const apiKey = prompt(`API Key（只存本地，当前 ${window.WorkbenchAPI.maskKey(acc.apiKey)}；留空=不改，填 - =清除）`, "");
       if (apiKey === null) return;
       const proxy = prompt("代理地址（可选，自备，如 http://127.0.0.1:7890）", acc.proxy);
       if (proxy === null) return;
-      Object.assign(acc, { apiBase: apiBase.trim(), model: model.trim(), apiKey: apiKey.trim(), proxy: proxy.trim() });
+      Object.assign(acc, { apiBase: apiBase.trim(), model: model.trim(),
+        apiKey: apiKey.trim() === "" ? acc.apiKey : apiKey.trim() === "-" ? "" : apiKey.trim(), proxy: proxy.trim(),
+        mode: /localhost|127\.0\.0\.1/.test(apiBase) ? "local" : "key" });
       saveState(); renderPool(); refreshAll();
     };
     row.querySelector('[data-op="toggle"]').onclick = () => {
@@ -776,35 +751,109 @@ function renderPool() {
     };
     row.querySelector('[data-op="test"]').onclick = async () => {
       const out = row.querySelector(".test-result");
-      out.textContent = "测试中…";
       if (acc.disabled) { out.textContent = "✗ 已停用，未测试"; return; }
-      if (hasKey(acc)) {
-        try {
-          await window.WorkbenchAPI.callChat(acc, [{ role: "user", content: "ping，只回复 ok" }]);
-          out.textContent = "✓ 真实 API 连通正常";
-        } catch (e) { out.textContent = "✗ 真实 API 失败：" + e.message; }
-      } else {
-        await wait(500);
-        out.textContent = acc.quotaPercent <= 0 ? "✓ 模拟连通，但没额度" : "✓ 模拟模式连通正常（填 key 后真调用）";
-      }
+      if (!window.WorkbenchAPI.isConfigured(acc)) { out.textContent = "✗ 未配置：先点「API设置」填地址/模型/Key"; return; }
+      out.textContent = "测试中（真发请求）…";
+      try {
+        const r = await window.WorkbenchAPI.testConnection(acc);
+        acc.usage ||= { calls: 0, prompt: 0, completion: 0, total: 0 }; acc.usage.calls++;
+        if (r.usage) acc.usage.total += r.usage.total;
+        acc.lastTest = "✓ " + new Date().toLocaleString(); saveState();
+        out.textContent = "✓ 连通，模型回复：" + r.text.slice(0, 40);
+      } catch (e) { acc.lastTest = "✗ " + e.message; saveState(); out.textContent = "✗ " + e.message; }
     };
   });
 }
 $("#pool-search").oninput = renderPool;
 $("#btn-pool").onclick = () => { renderPool(); $("#pool-dialog").showModal(); };
+const signinAllBtn = $("#btn-signin-all"); if (signinAllBtn) signinAllBtn.onclick = () => signinAll();
 $("#pool-close").onclick = () => $("#pool-dialog").close();
-const formRange = $("#form-quota-range"), formNum = $("#form-quota-num");
-formRange.oninput = () => { formNum.value = formRange.value; };
-formNum.oninput = () => { formRange.value = clampPercent(formNum.value); };
-$("#pool-form").onsubmit = (e) => {
+// 打开平台网页窗口：桌面版每账号独立登录态（独立数据目录），浏览器预览版新标签（登录态共享，明说）
+async function openPlatformWindow(acc) {
+  const url = acc.loginUrl || window.WorkbenchAPI.WEB_PLATFORMS[acc.platform]?.loginUrl;
+  if (!url) { alert("这个账号没有平台网址"); return false; }
+  const invoke = window.__TAURI__?.core?.invoke;
+  if (invoke) {
+    try { await invoke("open_account_window", { accountId: acc.id, title: `${acc.nickname} · ${acc.platform}`, url }); return true; }
+    catch (e) { alert("打开窗口失败：" + e); return false; }
+  }
+  window.open(url, "_blank");
+  say("all", "", "浏览器预览版只能新标签打开平台（登录态和你的浏览器共享）；桌面版 exe 里每账号独立窗口、独立登录态，可多开。", { sys: true });
+  return true;
+}
+async function signinAccount(acc, out) {
+  const info = window.WorkbenchAPI.WEB_PLATFORMS[acc.platform];
+  const kind = acc.signin || info?.signin || "none";
+  if (kind === "none") {
+    const msg = `${displayName(acc)}：${acc.platform} 没有签到活动（${info?.note || "网页免费聊"}），不用签。`;
+    if (out) out.textContent = msg; say("all", "", msg, { sys: true }); return msg;
+  }
+  const opened = await openPlatformWindow(acc);
+  if (!opened) return "打开失败";
+  acc.lastSignin = new Date().toLocaleString(); saveState(); renderPool();
+  const msg = kind === "auto-login"
+    ? `${displayName(acc)} 已打开平台窗口：${info.note}。登录后积分自动到账，请在窗口里确认余额（本软件不代点、不假报到账）。`
+    : `${displayName(acc)} 已打开平台窗口：${info.note}，请在窗口里手动点签到领取。`;
+  say("all", "", msg, { sys: true });
+  return msg;
+}
+async function signinAll() {
+  const webs = state.accounts.filter((a) => a.mode === "web" && !a.disabled);
+  if (!webs.length) { alert("还没有网页账号。点「添加AI账号」选「网页账号模式」添加平台账号。"); return; }
+  say("all", "", `一键签到：共 ${webs.length} 个网页账号，逐个打开窗口（有签到的领、没签到的明说）。`, { sys: true });
+  for (const acc of webs) { await signinAccount(acc); await wait(1200); }
+  refreshAll();
+}
+window.signinAll = signinAll; window.openPlatformWindow = openPlatformWindow;
+const platformSel = document.querySelector('#pool-form select[name="platform"]');
+const modeSel = $("#pool-mode");
+function applyPreset() {
+  const f = $("#pool-form");
+  const q = (n) => f.querySelector(`[name="${n}"]`);
+  const web = window.WorkbenchAPI.WEB_PLATFORMS[platformSel.value];
+  const p = window.WorkbenchAPI.PRESETS[platformSel.value];
+  if (modeSel.value === "web") {
+    q("apiBase").value = ""; q("model").value = ""; q("apiKey").required = false;
+    q("apiKey").placeholder = "网页账号不用填（想进群干活可后绑Key）";
+    return;
+  }
+  if (p) { q("apiBase").value = p.base; q("model").value = p.model; if (modeSel.value !== "local") modeSel.value = p.mode; }
+  q("apiKey").required = modeSel.value === "key";
+  q("apiKey").placeholder = modeSel.value === "local" ? "本地 Ollama 不用 Key" : "只存本地，不上传";
+}
+platformSel.onchange = applyPreset; modeSel.onchange = applyPreset; applyPreset();
+$("#pool-form").onsubmit = async (e) => {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target).entries());
+  data.apiBase = (data.apiBase || "").trim(); data.model = (data.model || "").trim(); data.apiKey = (data.apiKey || "").trim();
+  if (data.mode === "web") {
+    const info = window.WorkbenchAPI.WEB_PLATFORMS[data.platform];
+    if (!info) { alert("这个平台没有网页账号入口，换智谱清言/豆包/讯飞星火/DeepSeek/Kimi/通义/腾讯元宝，或用 Key 模式。"); return; }
+    data.loginUrl = info.loginUrl; data.signin = info.signin;
+    const acc = addAccount(state, data);
+    e.target.reset(); applyPreset(); renderPool(); refreshAll();
+    say("all", "", `网页账号 ${displayName(acc)} 已添加。${info.note}。正在打开平台窗口，请在窗口里登录（桌面版独立登录态，多账号互不干扰）。`, { sys: true });
+    await openPlatformWindow(acc);
+    return;
+  }
+  if (!data.apiBase || !data.model || (data.mode === "key" && !data.apiKey)) {
+    alert("没填全：API 地址、模型名必填，Key 模式还要填 Key（本地 Ollama 选本地模式免 Key）。"); return;
+  }
   const acc = addAccount(state, data);
-  e.target.reset(); formRange.value = 80; formNum.value = 80; renderPool(); refreshAll(); window.WorkbenchV2?.checkQuotaAlerts?.();
-  say("all", "", `新账号 ${displayName(acc)} 已加入号池（${acc.role}）。去「更多 → 组织」把它加进某个组，就能参与派活。`, { sys: true });
+  e.target.reset(); applyPreset(); renderPool(); refreshAll();
+  say("all", "", `新账号 ${displayName(acc)} 已加入，正在真发测试请求验证连通…`, { sys: true });
+  try {
+    const r = await window.WorkbenchAPI.testConnection(acc);
+    acc.usage.calls++; if (r.usage) acc.usage.total += r.usage.total;
+    acc.lastTest = "✓ " + new Date().toLocaleString(); saveState(); renderPool(); refreshAll();
+    say("all", "", `${displayName(acc)} ✓ 连通正常，模型回复「${r.text.slice(0, 40)}」。直接在总群发任务就能干活；想分工去「更多 → 组织」编组。`, { sys: true });
+  } catch (err) {
+    acc.lastTest = "✗ " + err.message; saveState(); renderPool(); refreshAll();
+    say("all", "", `${displayName(acc)} ✗ 测试失败：${err.message} 账号已保留，点「API设置」改对再测。`, { sys: true });
+  }
 };
 $("#btn-restore").onclick = () => {
-  if (!confirm("恢复演示数据？号池与组织改动（昵称、额度、新增账号、改名、子组）会被清空。")) return;
+  if (!confirm("清空本地数据？账号（含 Key）、组织、聊天记录都会删掉，不可恢复。")) return;
   state = demoState(); saveState();
   // 扩展字段（定时/看板/通知等）由 v2 模块初始化，整页重载保证状态完整，避免定时引擎拿到残缺状态
   location.reload();
@@ -819,8 +868,7 @@ const PLATFORM_MODEL = { "豆包":"豆包 2.2 Pro", "DeepSeek":"DeepSeek V4 深�
 const quotaModel = (a) => a.modelName || a.model ||
   Object.entries(PLATFORM_MODEL).find(([k]) => a.platform.includes(k))?.[1] || "默认模型";
 let quotaSort = "percent-desc", quotaFilter = "all", quotaQuery = "", quotaSelectedId = null;
-const quotaStateOf = (a) => a.disabled ? "停用" : loggedOut(a) ? "已掉线" : a.quotaPercent <= 0 ? "没额度" :
-  a.quotaPercent < quotaThreshold() ? "告急" : a.quotaPercent < 50 ? "偏低" : "充足";
+const quotaStateOf = (a) => a.disabled ? "停用" : !window.WorkbenchAPI.isConfigured(a) ? "未配置" : "可用";
 function quotaRow(a) {
   const tier = quotaTier(a), pinned = isPinned("accounts", a.id);
   const dot = usable(a) ? "on" : a.disabled || loggedOut(a) ? "off" : "warn";
@@ -831,9 +879,9 @@ function quotaRow(a) {
       <div class="quota-row-name"><b>${esc(a.nickname)}</b><span class="quota-code">${esc(a.code)}</span>
         <span class="quota-state state-${tier}">${quotaStateOf(a)}</span>${a.risk ? `<span class="quota-state state-red">风控</span>` : ""}</div>
       <div class="quota-row-meta">${esc(a.platform)} · ${esc(quotaModel(a))} · ${esc(a.role)}</div>
-      <div class="quota-bar"><div class="quota-fill fill-${tier}" style="width:${a.quotaPercent}%"></div></div>
+      <div class="quota-row-meta">调用 ${a.usage?.calls || 0} 次 · token ${a.usage?.total || 0}${a.lastTest ? " · 最近测试 " + esc(a.lastTest.slice(0, 30)) : ""}</div>
     </div>
-    <div class="quota-row-pct">${a.quotaPercent}<span>%</span></div>
+    <div class="quota-row-pct">${a.usage?.calls || 0}<span>次</span></div>
     <div class="quota-row-chevron">›</div>
   </div>`;
 }
@@ -843,17 +891,18 @@ function quotaDetailHtml(a) {
   const proxy = isForeign(a) ? (a.proxy ? `已填代理 ${esc(a.proxy)}` : proxyOk(a) ? "跟随系统代理" : "无代理（国外组不可用）") : "国内直连";
   return `<div class="quota-detail-head">${avatarHtml(a, "big")}
       <div><b>${esc(a.nickname)}</b><div class="quota-row-meta">${esc(a.code)} · ${esc(a.platform)} · ${esc(quotaModel(a))}</div></div>
-      <div class="quota-row-pct">${a.quotaPercent}<span>%</span></div></div>
-    <div class="quota-bar big"><div class="quota-fill fill-${tier}" style="width:${a.quotaPercent}%"></div></div>
+      <div class="quota-row-pct">${a.usage?.calls || 0}<span>次</span></div></div>
     <div class="kv"><span>状态</span><span>${quotaStateOf(a)}${usable(a) ? " · 可派活" : " · 派活会跳过"}</span></div>
     <div class="kv"><span>角色</span><span>${esc(a.role)}</span></div>
     <div class="kv"><span>接入方式</span><span>${mode}</span></div>
     <div class="kv"><span>登录状态</span><span>${esc(a.loginStatus || "待登录")}</span></div>
     <div class="kv"><span>风控</span><span>${a.risk ? esc(a.risk) : "无标记"}</span></div>
     <div class="kv"><span>代理</span><span>${proxy}</span></div>
-    <div class="quota-detail-edit"><label>调额度
-      <span class="quota-input-row"><input type="range" data-op="q-range" min="0" max="100" value="${a.quotaPercent}">
-      <input type="number" data-op="q-num" min="0" max="100" value="${a.quotaPercent}">%</span></label></div>
+    <div class="kv"><span>用量（本机统计）</span><span>调用 ${a.usage?.calls || 0} 次 · 输入 token ${a.usage?.prompt || 0} · 输出 ${a.usage?.completion || 0}</span></div>
+    <div class="kv"><span>API 地址</span><span>${esc(a.apiBase || "未填")}</span></div>
+    <div class="kv"><span>模型</span><span>${esc(a.model || "未填")}</span></div>
+    <div class="kv"><span>Key</span><span>${esc(window.WorkbenchAPI.maskKey(a.apiKey))}（只存本地）</span></div>
+    <div class="kv"><span>最近测试</span><span>${esc(a.lastTest || "未测试")}</span></div>
     <div class="quota-detail-ops">
       <button class="primary" data-op="q-dm">私聊</button>
       <button data-op="q-avatar">换头像</button>
@@ -863,31 +912,29 @@ function quotaDetailHtml(a) {
 }
 function renderQuota() {
   const accs = [...state.accounts];
-  const avg = accs.length ? Math.round(accs.reduce((t, a) => t + a.quotaPercent, 0) / accs.length) : 0;
-  const urgent = accs.filter((a) => !a.disabled && a.quotaPercent < quotaThreshold()).length;
   $("#quota-stats").innerHTML = [["账号", accs.length], ["可用", accs.filter(usable).length],
-    ["平均额度", avg + "%"], [`告急（<${quotaThreshold()}%）`, urgent]]
+    ["总调用", accs.reduce((t, a) => t + (a.usage?.calls || 0), 0) + " 次"],
+    ["总 token", accs.reduce((t, a) => t + (a.usage?.total || 0), 0)]]
     .map(([k, v]) => `<div class="quota-stat"><b>${v}</b><span>${k}</span></div>`).join("");
   const q = quotaQuery.trim().toLowerCase();
   let list = accs.filter((a) => {
     if (quotaFilter === "usable" && !usable(a)) return false;
-    if (quotaFilter === "urgent" && (a.disabled || a.quotaPercent >= quotaThreshold())) return false;
-    if (quotaFilter === "empty" && a.quotaPercent > 0) return false;
-    if (quotaFilter === "offline" && !(a.disabled || loggedOut(a))) return false;
+    if (quotaFilter === "urgent" && window.WorkbenchAPI.isConfigured(a)) return false;
+    if (quotaFilter === "empty" && !a.disabled) return false;
+    if (quotaFilter === "offline" && !(a.disabled || !window.WorkbenchAPI.isConfigured(a))) return false;
     return !q || `${a.nickname} ${a.code} ${a.platform} ${quotaModel(a)} ${a.role}`.toLowerCase().includes(q);
   });
   let html = "";
-  if (!accs.length) html = `<p class="hint quota-empty">号池为空。点右上角「账号管理」添加第一个 AI 账号。</p>`;
+  if (!accs.length) html = `<p class="hint quota-empty">还没有账号。点右上角「＋ 账号管理」添加：选平台自动填地址和模型，粘贴你的 Key（只存本地），或选 Ollama 本地免 Key。</p>`;
   else if (!list.length) html = `<p class="hint quota-empty">没有符合筛选的账号，换个关键词或状态试试。</p>`;
   else if (quotaSort === "platform" || quotaSort === "role") {
     const key = quotaSort === "platform" ? "platform" : "role", groups = {};
     for (const a of list) (groups[a[key]] ||= []).push(a);
     html = Object.entries(groups).sort((x, y) => x[0].localeCompare(y[0], "zh"))
       .map(([name, g]) => `<h3 class="quota-group-title">${esc(name)}（${g.length} 个号）</h3>` +
-        pinFirst("accounts", g.sort((a, b) => b.quotaPercent - a.quotaPercent), (a) => a.id).map(quotaRow).join("")).join("");
+        pinFirst("accounts", g, (a) => a.id).map(quotaRow).join("")).join("");
   } else {
-    html = pinFirst("accounts", list.sort((a, b) => quotaSort === "percent-asc"
-      ? a.quotaPercent - b.quotaPercent : b.quotaPercent - a.quotaPercent), (a) => a.id).map(quotaRow).join("");
+    html = pinFirst("accounts", list.sort((a, b) => (b.usage?.calls || 0) - (a.usage?.calls || 0)), (a) => a.id).map(quotaRow).join("");
   }
   $("#quota-list").innerHTML = html;
   if (!byId(quotaSelectedId)) quotaSelectedId = list[0]?.id || accs[0]?.id || null;
@@ -906,13 +953,6 @@ function renderQuota() {
     ]); };
   });
   if (sel) {
-    const range = detail.querySelector('[data-op="q-range"]'), num = detail.querySelector('[data-op="q-num"]');
-    const apply = (v) => { setQuotaPercent(sel, v); saveState(); renderQuota(); refreshTree(); renderChannels(); window.WorkbenchV2?.checkQuotaAlerts?.(); };
-    range.oninput = () => { num.value = range.value;
-      detail.querySelector(".quota-row-pct").innerHTML = `${range.value}<span>%</span>`;
-      detail.querySelector(".quota-fill").style.width = range.value + "%"; };
-    range.onchange = () => apply(range.value);
-    num.onchange = () => apply(num.value);
     detail.querySelector('[data-op="q-dm"]').onclick = () => openPrivateChat(sel.id);
     detail.querySelector('[data-op="q-avatar"]').onclick = () => openAvatarPicker(sel.id);
     detail.querySelector('[data-op="q-pin"]').onclick = () => { togglePin("accounts", sel.id); renderQuota(); };
@@ -1013,4 +1053,4 @@ if (refreshBtn) refreshBtn.onclick = () => location.reload();
 function refreshAll() { refreshTree(); renderChannels(); renderMessages(); syncPanels(); if (!$("#quota-view").hidden) renderQuota(); }
 $("#version-label").textContent = "v" + VERSION;
 refreshAll();
-say("all", "", "欢迎来到多AI智能工作台 v" + VERSION + "。点「发布演示任务」看完整分工流程。", { sys: true });
+say("all", "", "欢迎来到多AI智能工作台 v" + VERSION + "。先点「添加AI账号」填你的 API Key（或本地 Ollama），测试连通后在总群发任务，成员真调用各自 API 干活。", { sys: true });

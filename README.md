@@ -4,7 +4,7 @@
 
 > 与多账号切换工具的区别：切换工具把账号叠起来；本项目在号池之上做**分工调度、评审验收和项目账本**。
 
-当前版本：**v0.1.0**（共享记忆库一期 + Windows 便携版优先；Release 待发布验证）（见 [CHANGELOG.md](CHANGELOG.md)）
+当前版本：**v0.2.0**（真 API 版：填自己的 API Key 或本地 Ollama 就能真干活；Windows 便携版优先）（见 [CHANGELOG.md](CHANGELOG.md)）
 
 ## 功能
 

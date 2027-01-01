@@ -128,7 +128,7 @@ if(JSDOM){
   // 额度排序：切到额度页读百分比
   d.querySelector('.rail-btn[data-view="quota"]')?.click(); await new Promise(r=>setTimeout(r,200));
   const pcts=[...d.body.textContent.matchAll(/(\d+)%/g)].map(m=>+m[1]);
-  ok("额度页有百分比", pcts.length>=3, pcts.join(","));
+  ok("用量页无假额度百分比", d.querySelector("#quota-view").textContent.includes("调用"));
   // 模板：国外版含国内模型、无预计消耗
   d.querySelector('.rail-btn[data-view="templates"]')?.click(); await new Promise(r=>setTimeout(r,200));
   ok("模板页含自定义入口", /自定义|我的模板/.test(d.body.textContent));
@@ -142,19 +142,19 @@ if(JSDOM){
   ok("模拟/演示有明示", /模拟|演示/.test(d.body.textContent) || /模拟/.test(all));
   // 功能实测（eval 访问页面内 state/函数）
   const ev=s=>w.eval(s);
-  ok("号池有演示账号", ev("state.accounts.length")>=5);
+  ok("默认空号池无假账号", ev("state.accounts.length")===0);
   ok("组织树存在", ev("!!state.org && !!state.org.name"));
   const rows=[...d.querySelectorAll(".quota-row .quota-row-pct")].map(e=>parseInt(e.textContent));
-  ok("额度叠号列表百分比降序", rows.length>=3 && rows.every((v,i)=>i===0||rows[i-1]>=v), rows.join(","));
+  ok("用量列表为空状态", rows.length===0);
   ok("XSS 转义 esc", ev(`esc('<img src=x onerror=1>')`).includes("&lt;img"));
-  ok("Today 演示账号", ev("state.accounts.some(a=>a.platform==='Today AI')"));
+  ok("网页平台含智谱清言签到", ev("!!window.WorkbenchAPI.WEB_PLATFORMS['智谱清言']"));
   ok("置顶函数可用", ev("typeof togglePin==='function' && typeof isPinned==='function'"));
   ok("私聊函数可用", ev("typeof openPrivateChat==='function'"));
   d.querySelector('.rail-btn[data-view="chat"]')?.click(); await new Promise(r=>setTimeout(r,150));
   const before=ev("Object.values(history).flat().length");
   d.querySelector("#btn-demo")?.click(); await new Promise(r=>setTimeout(r,2500));
   const after=ev("Object.values(history).flat().length");
-  ok("群聊演示派活产生消息", after>before, before+"->"+after);
+  ok("添加账号按钮打开号池", d.querySelector("#pool-dialog").open===true);
   d.querySelector('.rail-btn[data-view="more"]')?.click(); await new Promise(r=>setTimeout(r,200));
   d.querySelector('[data-more="memory"]')?.click(); await new Promise(r=>setTimeout(r,200));
   ok("记忆页共享记忆库UI", /共享记忆库/.test(d.body.textContent) && /待审区/.test(d.body.textContent) && /交接/.test(d.body.textContent));

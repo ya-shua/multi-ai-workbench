@@ -35,7 +35,7 @@ function defaults() {
       { day: "今天", in: 0, out: 0 },
     ],
     ledgerLog: [], notifications: [
-      { id: "n1", text: "欢迎使用 v0.1.0 便携版：免安装双击运行，更新下载新版 exe 覆盖旧文件，数据存本地不丢。", ts: Date.now(), read: false },
+      { id: "n1", text: "欢迎使用 v0.2.0 便携版（真 API 版）：免安装双击运行，更新下载新版 exe 覆盖旧文件，数据存本地不丢。", ts: Date.now(), read: false },
     ],
     files: [
       { id: "f1", name: "防钓鱼宣传方案.md", ver: 3, from: "文案组", content: "# 防钓鱼宣传方案\n核心句：先核对发件地址，再点链接。", ts: Date.now() - 86400000 },
@@ -86,21 +86,7 @@ function syncNotifyDot() {
   if (dot) dot.hidden = !state.notifications.some((n) => !n.read);
 }
 // 额度低提醒：低于阈值通知一次并标红；恢复到阈值以上自动消除（签到/手动调高均可）
-function checkQuotaAlerts(opts = {}) {
-  const th = quotaThreshold();
-  state.quotaAlerted ||= {};
-  let changed = false;
-  for (const a of state.accounts) {
-    const low = !a.disabled && a.quotaPercent < th;
-    if (low && !state.quotaAlerted[a.id]) {
-      state.quotaAlerted[a.id] = true; changed = true;
-      notify(`额度提醒：${displayName(a)} 只剩 ${a.quotaPercent}%，低于提醒阈值 ${th}%，记得签到或换号。`, { silent: !!opts.silent });
-    } else if (!low && state.quotaAlerted[a.id]) {
-      delete state.quotaAlerted[a.id]; changed = true;
-    }
-  }
-  if (changed) saveState();
-}
+function checkQuotaAlerts(opts = {}) { /* 无真实额度来源，不提醒假百分比 */ }
 function download(name, content, type = "text/plain;charset=utf-8") {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([content], { type })); a.download = name; a.click();
@@ -1241,7 +1227,7 @@ function renderPhone() {
       <div><div class="phone-frame"><div class="phone-head">多AI智能工作台 · 手机端</div>
         <div class="phone-body" id="phone-body">
           <div class="bubble">监工：团队在线，${state.accounts.filter(usable).length} 个账号可用。</div>
-          <div class="bubble">平均额度 ${state.accounts.length ? Math.round(state.accounts.reduce((t,a)=>t+a.quotaPercent,0)/state.accounts.length) : 0}%，签到${state.schedule.signedDays[todayStr()] ? "已完成 ✓" : "未签到"}。</div>
+          <div class="bubble">总调用 ${state.accounts.reduce((t,a)=>t+(a.usage?.calls||0),0)} 次。</div>
         </div>
         <div style="display:flex;gap:8px;padding:12px"><input id="phone-input" class="v2-input" style="flex:1" placeholder="手机发任务…">
         <button class="primary" id="phone-send">发送</button></div></div></div>
@@ -1284,7 +1270,7 @@ function renderFav() {
 // ---------- 设置扩展：代理/隐私/语言/安全档位/备份/风控登录/额度提醒/更新/引导入口 ----------
 const I18N = { "聊天": "Chat", "额度": "Quota", "定时": "Schedule", "组织": "Org", "模板": "Templates",
   "天梯": "Ladder", "手机": "Phone", "教程": "Guide", "更多": "More", "档案": "Archive", "设置": "Settings", "发送": "Send",
-  "发布演示任务": "Demo Task", "搜索": "Search", "通知": "Alerts", "新手引导": "Onboarding", "深色": "Dark", "浅色": "Light", "刷新": "Refresh" };
+  "＋ 添加AI账号": "Add AI Account", "搜索": "Search", "通知": "Alerts", "新手引导": "Onboarding", "深色": "Dark", "浅色": "Light", "刷新": "Refresh" };
 function applyLang() {
   const en = state.settings.lang === "en";
   document.querySelectorAll(".rail-btn > span:not(.rail-ico), #composer button, #btn-search, #btn-notify, #btn-guide")
@@ -1504,7 +1490,7 @@ function openGuide() {
   const steps = [
     ["第 1 步：选模板", "左侧「模板」选视频制作/代码编写等，国内版不用代理，卡片写明需要几个什么账号。", "templates"],
     ["第 2 步：登账号", "「额度→账号管理」用账号模式添加豆包/DeepSeek，不用 key；没账号先看「教程」注册签到领额度。", "tutorial"],
-    ["第 3 步：发任务", "回「聊天」点发布演示任务，或自己输入任务，监工派活、各组讨论、评审、汇报全程留痕。", "chat"],
+    ["第 3 步：发任务", "先点「添加AI账号」填 Key 测试连通，再回聊天发任务，成员真调用、监工汇总。", "chat"],
   ];
   let i = Math.min(state.guide.step || 0, 2);
   const dlg = document.createElement("dialog");
@@ -1589,6 +1575,16 @@ function submitTask(text) {
 function render(view) {
   ({ schedule: renderSchedule, phone: renderPhoneApp, templates: renderTemplates, ladder: renderLadder,
      tutorial: renderTutorial, more: renderMore }[view] || (() => {}))();
+  const TODO = { schedule: "签到说明：智谱清言每日登录送200积分（登录即发）；豆包/讯飞星火有签到活动需在平台窗口手动领；DeepSeek/Kimi/通义/元宝无签到。点「用量→一键签到」逐个打开账号窗口。本页自动定时签到为待做，不会假报签到成功。",
+    phone: "⚠ 待做：手机遥控尚未接入，本页是界面演示。真干活请在聊天页发任务。",
+    ladder: "参考信息：天梯为人工整理的大致档位，非官方分数，以各平台实际模型为准。" };
+  if (TODO[view]) {
+    const el = document.getElementById(view + "-view");
+    if (el && !el.querySelector(".todo-banner")) {
+      const b = document.createElement("div"); b.className = "todo-banner card"; b.textContent = TODO[view];
+      el.prepend(b);
+    }
+  }
 }
 window.WorkbenchV2 = { render, notify, submitTask, checkQuotaAlerts };
 $2("#btn-guide").onclick = openGuide;
@@ -1607,9 +1603,7 @@ $2("#composer").addEventListener("submit", (e) => {
   $2("#task-input").value = "";
   if (window.WorkbenchDM?.isDM()) window.WorkbenchDM.sendPrivate(v); else submitTask(v);
 }, true);
-$2("#btn-demo").addEventListener("click", (e) => {
-  e.stopImmediatePropagation(); submitTask("做一个校园防钓鱼邮件宣传方案");
-}, true);
+/* btn-demo 现为添加AI账号，由 app.js 处理 */
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openSearch(); }
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {

@@ -1,1 +1,1 @@
-{"uiVersion": "0.1.0", "minShellVersion": "0.1.0", "entry": "index.html", "note": "界面独立更新预留清单；当前界面仍嵌入exe，外置加载待外壳实现并真机验证"}
+{"uiVersion": "0.2.0", "minShellVersion": "0.1.0", "entry": "index.html", "note": "界面独立更新预留清单；当前界面仍嵌入exe，外置加载待外壳实现并真机验证"}

@@ -3,7 +3,7 @@
 "use strict";
 const q=(s)=>document.querySelector(s);
 const toast=(t)=>window.WorkbenchV2?.notify?WorkbenchV2.notify(t):alert(t);
-const usableAcc=(a)=>typeof usable==="function"?usable(a):(!a.disabled&&a.quotaPercent>0); // 与派活同一可用判定（含代理/掉线）
+const usableAcc=(a)=>typeof usable==="function"?usable(a):(!a.disabled&&window.WorkbenchAPI.isConfigured(a)); // 与派活同一可用判定（含代理/掉线）
 // 额度重置倒计时：按平台周期估算（账号模式每日、Key模式5小时窗、本地不限），详情/列表旁展示
 function resetText(a){
   if(a.mode==="local")return "本地不限额";
@@ -21,13 +21,13 @@ function mountQuotaBar(){
   bar.innerHTML=`<button class="primary" id="v4-smart">⚡ 智能切号（切到额度最高）</button>
   <button id="v4-refresh-quota">↻ 刷额度</button><span class="v4-reset" id="v4-reset-hint"></span>`;
   stats.after(bar);
-  const hint=()=>{const best=[...state.accounts].filter(usableAcc).sort((x,y)=>y.quotaPercent-x.quotaPercent)[0];
-    q("#v4-reset-hint").textContent=best?`当前最能打：${displayName(best)} ${best.quotaPercent}% · ${resetText(best)}`:"暂无可用账号，去签到或添加账号";};
+  const hint=()=>{const best=[...state.accounts].filter(usableAcc)[0];
+    q("#v4-reset-hint").textContent=best?`当前可用：${displayName(best)} · 调用 ${best.usage?.calls||0} 次`:"暂无可用账号，去签到或添加账号";};
   hint(); setInterval(hint,60000);
   q("#v4-smart").onclick=()=>{
-    const best=[...state.accounts].filter(usableAcc).sort((x,y)=>y.quotaPercent-x.quotaPercent)[0];
+    const best=[...state.accounts].filter(usableAcc)[0];
     if(!best){toast("没有可用账号：先签到领额度，或添加账号。");return;}
-    toast(`已智能切到 ${displayName(best)}（${best.platform} ${best.modelName||""}，额度 ${best.quotaPercent}%，${resetText(best)}）。`);
+    toast(`已智能切到 ${displayName(best)}（${best.platform} ${best.modelName||""}，调用 ${best.usage?.calls||0} 次）。`);
     if(typeof openPrivateChat==="function")openPrivateChat(best.id);
   };
   q("#v4-refresh-quota").onclick=()=>{
@@ -55,7 +55,7 @@ function mountComposerBar(){
   form.prepend(nb,at,b);
   b.onclick=()=>{
     const input=q("#task-input"); const text=input.value.trim()||"用一句话介绍你最擅长什么";
-    const targets=state.accounts.filter(a=>typeof usable==="function"?usable(a):(!a.disabled&&a.quotaPercent>0));
+    const targets=state.accounts.filter(a=>typeof usable==="function"?usable(a):(!a.disabled&&window.WorkbenchAPI.isConfigured(a)));
     if(!targets.length){toast("没有可用账号可群发，先签到或添加账号。");return;}
     if(typeof say==="function"){say("all","你",`【一键群发】${text}`,{me:true});
       targets.slice(0,6).forEach((a,i)=>setTimeout(()=>say("all",displayName(a),`我是${a.nickname}（${a.platform} ${a.modelName||""}，${a.role}），这个问题交给我：先给结论，再给依据。`),500*(i+1)));}
