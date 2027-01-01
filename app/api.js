@@ -88,12 +88,12 @@ async function testConnection(account) {
 // 网页账号平台（调研 2027-01-01，第三方公开资料，活动以平台页面为准）：
 // signin: auto-login=登录即发无需点 / manual=有活动需手动领 / none=无签到活动
 const WEB_PLATFORMS = {
-  "智谱清言": { loginUrl: "https://chatglm.cn", signin: "auto-login", note: "每日登录送200积分（24小时有效），登录即发、无需点签到" },
-  "豆包": { loginUrl: "https://www.doubao.com/chat", signin: "manual", note: "豆包工作有每日签到活动，领取需在页面手动点（接口有官方签名，不能代点）" },
-  "讯飞星火": { loginUrl: "https://xinghuo.xfyun.cn", signin: "manual", note: "星辰平台每日登录奖励，在页面手动领取" },
-  "DeepSeek": { loginUrl: "https://chat.deepseek.com", signin: "none", note: "无签到活动，网页免费聊（有日额度限制）" },
-  "Kimi": { loginUrl: "https://kimi.moonshot.cn", signin: "none", note: "无签到活动，网页免费聊" },
-  "通义": { loginUrl: "https://www.qianwen.com", signin: "none", note: "无签到活动，网页/App免费聊；百炼API新人有免费token包" },
-  "腾讯元宝": { loginUrl: "https://yuanbao.tencent.com", signin: "none", note: "无签到活动，网页免费聊" },
+  "智谱清言": { loginUrl: "https://chatglm.cn", signin: "manual", note: "请以平台页面实际显示为准；本软件不代点签到、不确认积分到账。" },
+  "豆包": { loginUrl: "https://www.doubao.com/chat", signin: "manual", note: "请以平台页面实际显示为准；本软件不代点签到、不确认积分到账。" },
+  "讯飞星火": { loginUrl: "https://xinghuo.xfyun.cn", signin: "manual", note: "请以平台页面实际显示为准；本软件不代点签到、不确认积分到账。" },
+  "DeepSeek": { loginUrl: "https://chat.deepseek.com", signin: "manual", note: "请以平台页面实际显示为准；本软件不判断是否存在签到活动。" },
+  "Kimi": { loginUrl: "https://kimi.moonshot.cn", signin: "manual", note: "请以平台页面实际显示为准；本软件不判断是否存在签到活动。" },
+  "通义": { loginUrl: "https://www.qianwen.com", signin: "manual", note: "请以平台页面实际显示为准；本软件不判断是否存在签到活动。" },
+  "腾讯元宝": { loginUrl: "https://yuanbao.tencent.com", signin: "manual", note: "请以平台页面实际显示为准；本软件不判断是否存在签到活动。" },
 };
 window.WorkbenchAPI = { callChat, testConnection, PRESETS, WEB_PLATFORMS, isConfigured, isLocal, maskKey };
