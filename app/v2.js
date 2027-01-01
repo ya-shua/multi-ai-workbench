@@ -815,7 +815,7 @@ function renderProjects() {
           <label>职位<select name="roleId" required>${roles.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("")}</select></label>
           <button class="primary" type="submit" ${!groups.length || !roles.length || !(state.accounts || []).length ? "disabled" : ""}>加入项目</button>
         </form>
-        <p class="hint">同一账号可在同一小组担任多个职位；每个职位都是独立成员实例，可分别配置模型。派活遇到身份不明确时会停止，不会擅自选一个。</p>
+        <p class="hint">同一账号可在同一小组担任多个职位；每个职位都是独立成员实例，可分别配置模型。派活遇到身份不明确时会停止，不会擅自选一个。需要正式提交成果时，请为小组添加“组长”或“负责人”职位成员。</p>
         <div class="v2-grid">${(workspace?.members || []).map(m => {
           const account = (state.accounts || []).find(a => a.id === m.accountId);
           const group = groups.find(g => g.id === m.groupId);
