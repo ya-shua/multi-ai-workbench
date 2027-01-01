@@ -622,6 +622,10 @@ async function speak(acc, channel, promptText, options = {}) {
   let requestAccount = acc;
   let modelLabel = acc.model || "默认模型";
   let modelSystemNote = "";
+  if (options.modelVersionId === "__ambiguous_project_member__") {
+    say(channel, "", displayName(acc) + " 在这个小组有多个职位身份，当前任务无法确定应使用哪个职位的模型；本次已停止，未调用默认模型。", { sys: true });
+    return null;
+  }
   if (options.modelVersionId) {
     const model = (state.modelVersions || []).find((m) => m.id === options.modelVersionId);
     const linked = (acc.modelVersionIds || []).includes(options.modelVersionId);
@@ -660,9 +664,12 @@ async function speak(acc, channel, promptText, options = {}) {
   }
 }
 function memberModelVersionId(accountId, groupId) {
-  const member = (state.projectMembers || []).find((m) =>
-    m.accountId === accountId && m.groupId === groupId && m.status !== "disabled");
-  return member?.modelVersionId || null;
+  const binding = window.WorkbenchDomain?.resolveProjectMemberBinding
+    ? window.WorkbenchDomain.resolveProjectMemberBinding(state, accountId, groupId)
+    : null;
+  if (binding?.status === "ambiguous") return "__ambiguous_project_member__";
+  if (binding?.status === "unique") return binding.modelVersionId || null;
+  return null;
 }
 // 派活选人：跳过停用/掉线/没额度/无代理并说明换号；掉线只在用到时提示，不常驻打扰
 function skipReason(a) {
