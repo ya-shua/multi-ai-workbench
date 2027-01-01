@@ -24,6 +24,8 @@ assert.equal(state.accessRoutes.find(r => r.accountId === "a2").modelVersionIds.
 assert.equal(state.projects.length, 1);
 assert.equal(state.projectMembers.length, 1);
 assert.equal(state.projectMembers[0].roleId != null, true);
+assert.equal(state.groups.length, 1, "旧组织应迁移成项目小组");
+assert.equal(state.channels.length, 1, "旧小组应保留独立群聊入口");
 
 // 同一账号可以关联多个具体模型；同一模型可被多个账号使用。
 const linked = linkModelToAccount(state, "a2", {
