@@ -690,7 +690,7 @@ function renderPoolSummary() {
        <div class="msg-avatar avatar-wrap">${avatarHtml(a)}</div>
        <div><b>${esc(a.nickname)}</b><span class="badge">${esc(a.code)}</span>
        <span class="badge">${esc(a.role)}</span><span class="badge ${a.disabled ? "bad" : a.quotaPercent == null ? "warn" : a.quotaPercent <= 0 ? "bad" : a.quotaPercent < quotaThreshold() ? "bad" : a.quotaPercent < 50 ? "warn" : "ok"}">${statusText(a)}</span>
-       ${hasKey(a) ? `<span class="badge ${apiVerified(a) ? "ok" : "warn"}">${apiVerified(a) ? "API已验证" : "API待验证"}</span>` : ""}</div>
+       ${hasKey(a) ? `<span class="badge ${apiVerified(a) ? "ok" : "warn"}">${apiVerified(a) ? "连接已验证" : "连接待验证"}</span>` : ""}</div>
      </div>`).join("") || `<p class="hint">号池为空。添加一个真实 API Key 账号，或配置本机 Ollama；免费额度以服务商当前政策为准。</p>`;
   box.querySelectorAll(".pool-sum-row").forEach((row) => {
     row.onclick = () => { renderPool(); $("#pool-dialog").showModal(); };
@@ -709,7 +709,7 @@ function renderPool() {
       return `<div class="pool-row${usable(a) ? "" : " grey"}" data-id="${a.id}">
         <div class="pool-main"><span class="pool-avatar">${avatarHtml(a)}</span><b>${esc(a.nickname)}</b> <span class="badge">${esc(a.code)}</span>
         <span class="badge">${esc(a.role)}</span><span class="badge ${qCls}">${statusText(a)}</span>
-        <span class="hint">${hasKey(a) ? `${apiVerified(a) ? "已验证真实调用" : "API配置（尚未验证）"} · ${esc(a.model)} · Key ${esc(window.WorkbenchAPI.maskKey(a.apiKey))}` : a.mode === "web" ? `网页账号 · ${esc(window.WorkbenchAPI.WEB_PLATFORMS[a.platform]?.note || "")}${a.lastSignin ? " · 上次签到 " + esc(a.lastSignin) : ""}` : "未配置，不能干活"}</span>
+        <span class="hint">${hasKey(a) ? `${apiVerified(a) ? "已验证真实连接" : "连接配置（尚未验证）"} · ${esc(a.model)} · Key ${esc(window.WorkbenchAPI.maskKey(a.apiKey))}` : a.mode === "web" ? `网页账号 · ${esc(window.WorkbenchAPI.WEB_PLATFORMS[a.platform]?.note || "")}${a.lastSignin ? " · 上次签到 " + esc(a.lastSignin) : ""}` : "未配置，不能干活"}</span>
         <span class="test-result hint"></span></div>
         <div class="pool-ops">
           <span class="hint">调用 ${a.usage?.calls || 0} 次 · token ${a.usage?.total || 0}</span>
