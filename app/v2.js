@@ -1,5 +1,5 @@
 // 多AI智能工作台 v0.3.0 新增模块：定时/模板/天梯/教程/看板/账本/文件/记忆/插件/手机/通知等
-// 前端原型模拟；真实平台请求层与桌面打包见 docs/DESKTOP.md 与 adapters/ 骨架。
+// 桌面端功能状态以真实实现为准；未接入的模块明确禁用，不生成模拟业务数据。
 // 新手引导消除开关：给用户验收的预览版永远保留引导入口与标记（false=不消除，
 // 启动次数/完成引导/发出首个任务都不消除）；上传 Git 正式版时改 true，才启用消除条件。
 const GUIDE_DISMISS_ENABLED = false;
@@ -375,7 +375,7 @@ function calendarHtml() {
 }
 function renderSchedule() {
   const s = state.schedule;
-  const method = state.settings.signinMethod || "browser";
+  const method = "browser";
   $2("#schedule-view").innerHTML = `
     ${pageHead("定时", "定时派活可以使用；真实平台签到尚未接入，因此不会生成签到任务或虚假记录。", `<button class="primary" id="btn-signin-now" disabled>签到暂不可用</button>`)}
     ${sectionTitle("自动签到", "暂未接入真实平台接口")}
@@ -424,11 +424,7 @@ function renderSchedule() {
   $2("#sw-makeup").onchange = (e) => { s.makeupEnabled = e.target.checked; saveState(); updateCountdown(); checkTimers(); };
   $2("#btn-signin-test").onclick = () => {
     notify("真实平台签到尚未接入，测试不会执行。"); return;
-    const t = new Date(Date.now() + 60000);
-    s.signinTime = `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
-    s.signinEnabled = true; s.signedDays[todayStr()] = false; s.lastAutoSigninDate = "";
-    saveState(); renderSchedule();
-    notify(`已设为 ${s.signinTime} 自动签到（约 1 分钟后），到点静默执行不弹窗，进度在本页看。`);
+    return;
   };
   updateCountdown();
   $2("#sw-dispatch").onchange = (e) => { s.dispatchEnabled = e.target.checked;
