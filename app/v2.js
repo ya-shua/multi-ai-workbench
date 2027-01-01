@@ -599,18 +599,135 @@ function renderTutorial() {
   });
 }
 
+// ---------- 模型档案：能力标签只属于精确型号/版本 ----------
+function renderModelCatalog() {
+  state.modelVersions ||= [];
+  state.accessRoutes ||= [];
+  const accounts = state.accounts || [];
+  const models = state.modelVersions.slice().sort((a, b) =>
+    (a.vendor + a.modelId + a.version).localeCompare(b.vendor + b.modelId + b.version));
+  const body = $2("#more-body");
+  body.innerHTML = `
+    <div class="v2-card">
+      <h3>模型档案</h3>
+      <p class="hint">能力标签只绑定具体模型型号和版本，不绑定豆包、WorkBuddy、Zcode 等工作台。工作台没有公开底层型号时，请保留“未知”，不要猜测。</p>
+      <form id="model-create-form" class="v2-grid">
+        <label>模型开发者/厂商<input name="vendor" placeholder="如 DeepSeek；未知可留空"></label>
+        <label>精确模型 ID<input name="modelId" required placeholder="如 deepseek-chat / kimi-k2-..."></label>
+        <label>版本<input name="version" placeholder="如 V4.1；不清楚填 unknown"></label>
+        <label>显示名称<input name="displayName" placeholder="可与模型 ID 相同"></label>
+        <label>能力标签（逗号分隔）<input name="capabilities" placeholder="推理、代码、长文本、工具调用"></label>
+        <label>标签依据
+          <select name="source">
+            <option value="official">开发者官方资料</option>
+            <option value="benchmark">公开基准测试</option>
+            <option value="community">社区评价</option>
+            <option value="user">用户自定义</option>
+            <option value="unverified">待核实</option>
+          </select>
+        </label>
+        <label>依据链接<input name="evidenceUrl" type="url" placeholder="官方文档或公开测试链接"></label>
+        <label>依据说明<input name="evidenceNote" placeholder="简要说明标签依据"></label>
+        <div class="v2-row"><button class="primary" type="submit">添加模型档案</button></div>
+      </form>
+    </div>
+    <div class="v2-card">
+      <h3>把模型关联到账号</h3>
+      <p class="hint">一个账号可以关联多个模型；同一个模型也可以关联多个账号。账号是登录/额度身份，模型档案是能力标签归属。</p>
+      <div class="v2-row">
+        <select id="model-bind-account">${accounts.map(a => `<option value="${esc(a.id)}">${esc(a.nickname || a.code || a.id)} · ${esc(a.platform || "未知入口")}</option>`).join("")}</select>
+        <select id="model-bind-version">${models.map(m => `<option value="${esc(m.id)}">${esc(m.vendor || "未知厂商")} / ${esc(m.modelId)} / ${esc(m.version || "unknown")}</option>`).join("")}</select>
+        <button id="model-bind-submit" ${!accounts.length || !models.length ? "disabled" : ""}>关联到账号</button>
+      </div>
+      ${!accounts.length ? '<p class="hint">还没有账号。先到“账号与用量”添加账号。</p>' : ""}
+      ${!models.length ? '<p class="hint">还没有模型档案。请先添加一个精确型号。</p>' : ""}
+    </div>
+    <div class="v2-grid">
+      ${models.map(m => {
+        const linked = accounts.filter(a => (a.modelVersionIds || []).includes(m.id));
+        const tags = (m.capabilities || []).join("、");
+        const evidence = (m.capabilityEvidence || []).map(e => e.url || e.note).filter(Boolean).join("；");
+        return `<div class="v2-card">
+          <h3>${esc(m.displayName || m.modelId)}</h3>
+          <div class="kv"><span>开发者</span><b>${esc(m.vendor || "未知")}</b></div>
+          <div class="kv"><span>精确型号</span><code>${esc(m.modelId)}</code></div>
+          <div class="kv"><span>版本</span><b>${esc(m.version || "unknown")}</b></div>
+          <div class="kv"><span>标签依据</span><span>${esc(m.capabilityStatus || "待补充")}</span></div>
+          <label>能力标签<input data-model-tags="${esc(m.id)}" value="${esc(tags)}" placeholder="推理、代码、长文本"></label>
+          <p class="hint">关联账号：${linked.length ? linked.map(a => esc(a.nickname || a.code || a.id)).join("、") : "暂无"} </p>
+          <p class="hint">${evidence ? "依据：" + esc(evidence) : "尚无能力依据，不能自动推荐为强项。"}</p>
+          <button data-model-save="${esc(m.id)}">保存标签</button>
+        </div>`;
+      }).join("") || '<div class="v2-card"><p>暂无模型档案。</p></div>'}
+    </div>`;
+  const form = body.querySelector("#model-create-form");
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(form).entries());
+    const modelId = String(data.modelId || "").trim();
+    if (!modelId) { notify("必须填写精确模型 ID。"); return; }
+    const model = window.WorkbenchDomain.ensureModelVersion(state, {
+      vendor: String(data.vendor || "").trim() || "unknown",
+      modelId,
+      version: String(data.version || "").trim() || "unknown",
+      displayName: String(data.displayName || "").trim() || modelId,
+      capabilities: String(data.capabilities || "").split(/[，,]/).map(x => x.trim()).filter(Boolean),
+      capabilityStatus: data.source === "user" ? "用户自定义" : data.source === "unverified" ? "待核实" : "有来源依据",
+      source: data.source || "unverified",
+      capabilityEvidence: (data.evidenceUrl || data.evidenceNote) ? [{
+        type: data.source || "unverified", url: String(data.evidenceUrl || "").trim(),
+        note: String(data.evidenceNote || "").trim(), addedAt: new Date().toISOString()
+      }] : []
+    });
+    if (model) {
+      model.capabilities = String(data.capabilities || "").split(/[，,]/).map(x => x.trim()).filter(Boolean);
+      model.capabilityStatus = data.source === "user" ? "用户自定义" : data.source === "unverified" ? "待核实" : "有来源依据";
+      model.source = data.source || "unverified";
+      if (data.evidenceUrl || data.evidenceNote) {
+        model.capabilityEvidence = [...(model.capabilityEvidence || []), {
+          type: data.source || "unverified", url: String(data.evidenceUrl || "").trim(),
+          note: String(data.evidenceNote || "").trim(), addedAt: new Date().toISOString()
+        }];
+      }
+    }
+    saveState(); renderModelCatalog(); notify("模型档案已保存；能力标签绑定在这个型号/版本上。");
+  };
+  body.querySelectorAll("[data-model-save]").forEach(button => button.onclick = () => {
+    const model = state.modelVersions.find(m => m.id === button.dataset.modelSave);
+    const input = body.querySelector(`[data-model-tags="${button.dataset.modelSave}"]`);
+    if (!model || !input) return;
+    model.capabilities = input.value.split(/[，,]/).map(x => x.trim()).filter(Boolean);
+    model.capabilityStatus = "用户自定义";
+    model.source = "user";
+    saveState(); renderModelCatalog(); notify("能力标签已保存到具体模型档案。");
+  });
+  const bind = body.querySelector("#model-bind-submit");
+  if (bind) bind.onclick = () => {
+    const accountId = body.querySelector("#model-bind-account").value;
+    const modelId = body.querySelector("#model-bind-version").value;
+    if (!accountId || !modelId) return;
+    const model = state.modelVersions.find(m => m.id === modelId);
+    if (!model) return;
+    try {
+      window.WorkbenchDomain.linkModelToAccount(state, accountId, model);
+      saveState(); renderModelCatalog(); notify("模型已关联到账号；账号入口与模型能力档案仍保持分离。");
+    } catch (error) { notify("关联失败：" + error.message); }
+  };
+}
+
 // ---------- 更多：看板 / 账本 / 文件 / 记忆 / 插件 / 手机 / 通知 ----------
 let moreTab = "board";
 const BOARD_COLS = [["todo","待办"],["doing","进行中"],["review","待评审"],["done","已完成"]];
 function renderMore() {
   const tabs = [["board","看板"],["ledger","账本"],["files","文件"],["memory","记忆"],
-    ["adapters","插件"],["notify","通知"],["fav","收藏"],
+    ["models","模型档案"],["adapters","插件"],["notify","通知"],["fav","收藏"],
     ["org","组织"],["archive","档案"],["tutorial","教程"],["settings","设置"]];
   // 被搬进更多页的区块先停回停车位，避免重渲染被销毁
   const park = $2("#park");
   ["view-org","view-archive","view-settings"].forEach((id) => { const el = document.getElementById(id); if (el && park) { el.hidden = true; park.appendChild(el); } });
   const META = { board:["看板","任务待办到完成，评审打分在这里。"], ledger:["账本","用户手动录入的额度领取与消耗记录。"],
     files:["文件","AI 产出存这里，带版本可导出。"], memory:["记忆","每组的偏好与历史结论，派活自动带上。"],
+    models:["模型档案","能力标签按具体模型型号和版本维护，不按工作台品牌维护。"],
     adapters:["适配器","网页平台专用适配器尚未接入，暂不支持自动签到或网页派活。"], notify:["通知","任务完成、额度告急、登录过期都在这里。"],
     fav:["收藏","好用的派活话术存这里，一键再发。"], org:["组织","头—组—子组，改名、加子组、设组长。"],
     archive:["档案","任务单、监工汇报与留痕记录。"], tutorial:["教程","注册与 API 申请步骤参考；免费政策以官网为准。"],
@@ -624,7 +741,7 @@ function renderMore() {
   $2("#more-view").querySelectorAll("[data-more]").forEach((b) =>
     b.onclick = () => { moreTab = b.dataset.more; renderMore(); });
   ({ board: renderBoard, ledger: renderLedger, files: renderFiles, memory: renderMemory,
-     adapters: renderAdapters, notify: renderNotify, fav: renderFav,
+     models: renderModelCatalog, adapters: renderAdapters, notify: renderNotify, fav: renderFav,
      org: () => mountSection("view-org", () => refreshTree()),
      archive: () => mountSection("view-archive"),
      settings: () => mountSection("view-settings"),
