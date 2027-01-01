@@ -904,6 +904,12 @@ function renderPool() {
       Object.assign(acc, { apiBase: apiBase.trim(), model: model.trim(),
         apiKey: apiKey.trim() === "" ? acc.apiKey : apiKey.trim() === "-" ? "" : apiKey.trim(), proxy,
         mode: /localhost|127\.0\.0\.1/.test(apiBase) ? "local" : "key" });
+      // 同步账号默认接入入口，避免编辑 API 地址后成员模型仍打到旧 endpoint。
+      const primaryRoute = (state.accessRoutes || []).find((r) => r.id === acc.primaryAccessRouteId && r.accountId === acc.id);
+      if (primaryRoute) {
+        primaryRoute.endpoint = acc.apiBase;
+        primaryRoute.kind = acc.mode === "local" ? "local-runtime" : "api";
+      }
       // 地址、模型或 Key 一经编辑，旧的成功记录立即失效；必须重新发真实请求验证。
       acc.lastTest = "";
       saveState(); renderPool(); refreshAll();
