@@ -666,27 +666,32 @@ function renderModelCatalog() {
     const data = Object.fromEntries(new FormData(form).entries());
     const modelId = String(data.modelId || "").trim();
     if (!modelId) { notify("必须填写精确模型 ID。"); return; }
+    const capabilities = String(data.capabilities || "").split(/[，,]/).map(x => x.trim()).filter(Boolean);
+    const evidenceUrl = String(data.evidenceUrl || "").trim();
+    const evidenceNote = String(data.evidenceNote || "").trim();
+    const source = data.source || "unverified";
+    const hasEvidence = !!(evidenceUrl || evidenceNote);
+    const status = source === "user" ? "用户自定义" : source === "unverified" ? "待核实" : hasEvidence ? "有来源依据" : "待补充来源";
     const model = window.WorkbenchDomain.ensureModelVersion(state, {
       vendor: String(data.vendor || "").trim() || "unknown",
       modelId,
       version: String(data.version || "").trim() || "unknown",
       displayName: String(data.displayName || "").trim() || modelId,
-      capabilities: String(data.capabilities || "").split(/[，,]/).map(x => x.trim()).filter(Boolean),
-      capabilityStatus: data.source === "user" ? "用户自定义" : data.source === "unverified" ? "待核实" : "有来源依据",
-      source: data.source || "unverified",
-      capabilityEvidence: (data.evidenceUrl || data.evidenceNote) ? [{
-        type: data.source || "unverified", url: String(data.evidenceUrl || "").trim(),
-        note: String(data.evidenceNote || "").trim(), addedAt: new Date().toISOString()
+      capabilities,
+      capabilityStatus: status,
+      source,
+      capabilityEvidence: hasEvidence ? [{
+        type: source, url: evidenceUrl, note: evidenceNote, addedAt: new Date().toISOString()
       }] : []
     });
     if (model) {
-      model.capabilities = String(data.capabilities || "").split(/[，,]/).map(x => x.trim()).filter(Boolean);
-      model.capabilityStatus = data.source === "user" ? "用户自定义" : data.source === "unverified" ? "待核实" : "有来源依据";
-      model.source = data.source || "unverified";
-      if (data.evidenceUrl || data.evidenceNote) {
+      model.capabilities = capabilities;
+      model.capabilityStatus = status;
+      model.source = source;
+      if (hasEvidence && !(model.capabilityEvidence || []).some(e =>
+        e.url === evidenceUrl && e.note === evidenceNote && e.type === source)) {
         model.capabilityEvidence = [...(model.capabilityEvidence || []), {
-          type: data.source || "unverified", url: String(data.evidenceUrl || "").trim(),
-          note: String(data.evidenceNote || "").trim(), addedAt: new Date().toISOString()
+          type: source, url: evidenceUrl, note: evidenceNote, addedAt: new Date().toISOString()
         }];
       }
     }
