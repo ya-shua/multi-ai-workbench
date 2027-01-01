@@ -826,6 +826,17 @@ function renderProjects() {
     ` : ""}
   `;
   if (workspace) {
+    const overviewChannel = (workspace.channels || []).find(channel => channel.source === "project-overview" && !channel.groupId);
+    const selectorRow = body.querySelector("#project-select")?.parentElement;
+    if (overviewChannel && selectorRow) {
+      const overviewButton = document.createElement("button");
+      overviewButton.type = "button"; overviewButton.textContent = "打开项目总群";
+      overviewButton.onclick = () => {
+        document.querySelector('.rail-btn[data-view="chat"]')?.click();
+        if (!window.openProjectChannel?.(overviewChannel.id)) notify("项目总群暂时无法打开，请刷新后重试。");
+      };
+      selectorRow.appendChild(overviewButton);
+    }
     const panel = document.createElement("div");
     panel.className = "v2-card";
     panel.innerHTML = "<h3>成果提交与项目共享</h3><p class=\"hint\">小组成果草稿默认仅留在本组。只有组长/负责人正式提交后，才会进入当前项目共享成果区。</p>";
