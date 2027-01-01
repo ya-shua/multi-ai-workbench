@@ -1,0 +1,190 @@
+(function (root) {
+  "use strict";
+
+  const SCHEMA_VERSION = 1;
+  const arr = (v) => Array.isArray(v) ? v : [];
+  const obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  const clean = (v) => String(v ?? "").trim();
+
+  function stableId(prefix, value) {
+    const s = String(value);
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return prefix + "-" + (h >>> 0).toString(16).padStart(8, "0");
+  }
+
+  function modelKey(info) {
+    return [clean(info.vendor) || "unknown", clean(info.modelId), clean(info.version) || "unknown"].join("::");
+  }
+
+  function ensureModelVersion(state, info) {
+    const modelId = clean(info.modelId);
+    if (!modelId) return null;
+    const normalized = {
+      vendor: clean(info.vendor) || "unknown",
+      modelId,
+      version: clean(info.version) || "unknown",
+      displayName: clean(info.displayName) || modelId,
+    };
+    const key = modelKey(normalized);
+    let model = state.modelVersions.find((m) => modelKey(m) === key);
+    if (!model) {
+      model = {
+        id: stableId("model", key),
+        ...normalized,
+        capabilities: arr(info.capabilities).filter((x) => typeof x === "string"),
+        capabilityEvidence: arr(info.capabilityEvidence),
+        capabilityStatus: clean(info.capabilityStatus) || "待补充",
+        source: clean(info.source) || "user-or-migration",
+        updatedAt: clean(info.updatedAt) || null,
+      };
+      state.modelVersions.push(model);
+    }
+    return model;
+  }
+
+  function ensureAccountRoute(state, account) {
+    const existing = state.accessRoutes.filter((r) => r.accountId === account.id);
+    let model = null;
+    if (clean(account.model)) {
+      // 旧数据中的 platform 是账号/接入提供方，绝不拿它推断底层模型厂商。
+      model = ensureModelVersion(state, {
+        vendor: account.modelVendor || "unknown",
+        modelId: account.model,
+        version: account.modelVersion || "unknown",
+        displayName: account.modelName || account.model,
+        capabilities: [],
+        capabilityEvidence: [],
+        capabilityStatus: "待补充",
+        source: "legacy-migration",
+      });
+    }
+
+    let route = existing.find((r) => r.legacyPrimary) || existing[0];
+    if (!route) {
+      route = {
+        id: stableId("route", account.id + "::primary"),
+        accountId: account.id,
+        providerId: clean(account.platform) || "unknown",
+        kind: account.mode === "web" ? "official-web" :
+          account.mode === "local" ? "local-runtime" :
+          account.mode === "key" ? "api" : "account-session",
+        endpoint: clean(account.apiBase),
+        runtimeId: null,
+        modelVersionIds: [],
+        capabilityLevel: 0,
+        capabilityStatus: "未验证",
+        legacyPrimary: true,
+      };
+      state.accessRoutes.push(route);
+    }
+    route.modelVersionIds = arr(route.modelVersionIds);
+    if (model && !route.modelVersionIds.includes(model.id)) route.modelVersionIds.push(model.id);
+    account.accessRouteIds = [...new Set([...arr(account.accessRouteIds), route.id])];
+    account.modelVersionIds = [...new Set([...arr(account.modelVersionIds), ...(model ? [model.id] : [])])];
+    if (!account.primaryAccessRouteId) account.primaryAccessRouteId = route.id;
+    return route;
+  }
+
+  function ensureLegacyProject(state) {
+    const hasOrgMembers = state.accounts.some((a) => {
+      let found = false;
+      const walk = (n) => {
+        if (!n || typeof n !== "object") return;
+        if (arr(n.memberIds).includes(a.id) || n.leaderId === a.id) found = true;
+        arr(n.children).forEach(walk);
+      };
+      walk(state.org);
+      return found;
+    });
+    if (!hasOrgMembers) return;
+    if (!state.projects.some((p) => p.id === "project-default")) {
+      state.projects.push({ id: "project-default", name: "默认项目（迁移）", status: "active", source: "legacy-migration" });
+    }
+    const roleByName = new Map(state.roles.map((r) => [r.name, r]));
+    const ensureRole = (name) => {
+      const roleName = clean(name) || "成员";
+      if (!roleByName.has(roleName)) {
+        const role = { id: stableId("role", roleName), name: roleName, source: "legacy-migration" };
+        roleByName.set(roleName, role);
+        state.roles.push(role);
+      }
+      return roleByName.get(roleName);
+    };
+    const addMember = (node, accountId, isLeader) => {
+      const account = state.accounts.find((a) => a.id === accountId);
+      if (!account) return;
+      const role = ensureRole(isLeader ? "组长" : (account.role || "成员"));
+      const id = stableId("member", "project-default::" + node.id + "::" + accountId + "::" + role.id);
+      if (!state.projectMembers.some((m) => m.id === id)) {
+        state.projectMembers.push({
+          id, projectId: "project-default", groupId: node.id, accountId,
+          modelVersionId: account.modelVersionIds?.[0] || null,
+          accessRouteId: account.primaryAccessRouteId || null,
+          roleId: role.id, sessionId: null, status: "active",
+          source: "legacy-migration",
+        });
+      }
+    };
+    const walk = (node) => {
+      if (!node || typeof node !== "object") return;
+      arr(node.memberIds).forEach((id) => addMember(node, id, node.leaderId === id));
+      if (node.leaderId && !arr(node.memberIds).includes(node.leaderId)) addMember(node, node.leaderId, true);
+      arr(node.children).forEach(walk);
+    };
+    walk(state.org);
+  }
+
+  function migrateState(input) {
+    const state = obj(input);
+    state.accounts = arr(state.accounts).filter((a) => a && typeof a === "object");
+    state.modelVersions = arr(state.modelVersions);
+    state.accessRoutes = arr(state.accessRoutes);
+    state.runtimeInstances = arr(state.runtimeInstances);
+    state.sessions = arr(state.sessions);
+    state.projects = arr(state.projects);
+    state.groups = arr(state.groups);
+    state.roles = arr(state.roles);
+    state.channels = arr(state.channels);
+    state.projectMembers = arr(state.projectMembers);
+    state.sharedArtifacts = arr(state.sharedArtifacts);
+    state.schemaVersion = SCHEMA_VERSION;
+
+    for (const account of state.accounts) {
+      if (!account || typeof account.id !== "string" || !account.id) continue;
+      ensureAccountRoute(state, account);
+    }
+    ensureLegacyProject(state);
+    return state;
+  }
+
+  function linkModelToAccount(state, accountId, info, routeId) {
+    migrateState(state);
+    const account = state.accounts.find((a) => a.id === accountId);
+    if (!account) throw new Error("账号不存在");
+    const model = ensureModelVersion(state, info);
+    if (!model) throw new Error("必须填写精确模型 ID");
+    let route = routeId ? state.accessRoutes.find((r) => r.id === routeId && r.accountId === accountId) : null;
+    if (!route) route = state.accessRoutes.find((r) => r.accountId === accountId && r.id === account.primaryAccessRouteId);
+    if (!route) throw new Error("账号没有可用接入入口");
+    route.modelVersionIds = arr(route.modelVersionIds);
+    if (!route.modelVersionIds.includes(model.id)) route.modelVersionIds.push(model.id);
+    account.modelVersionIds = [...new Set([...arr(account.modelVersionIds), model.id])];
+    return { account, route, model };
+  }
+
+  function removeAccountBindings(state, accountId) {
+    for (const key of ["accessRoutes", "projectMembers", "sessions", "runtimeInstances"]) {
+      state[key] = arr(state[key]).filter((item) =>
+        item.accountId !== accountId && item.ownerAccountId !== accountId);
+    }
+    state.accounts = arr(state.accounts).filter((a) => a.id !== accountId);
+  }
+
+  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, removeAccountBindings };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  root.WorkbenchDomain = api;
+})(typeof window !== "undefined" ? window : globalThis);
