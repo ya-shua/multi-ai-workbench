@@ -617,6 +617,7 @@ async function runTask(task) {
         const text = await speak(reviewer, g.id,
           `任务：「${task}」。各组成果如下，挑毛病、提具体修改意见：\n${results.join("\n\n").slice(0, 6000)}`);
         if (text) results.push(`【评审 · ${reviewer.nickname}】\n${text}`);
+        else hung.push(g.name + "（评审调用失败）");
       }
     } else {
       // 没编组：所有可用账号依次真回复，监工汇总
@@ -638,12 +639,16 @@ async function runTask(task) {
     } else if (ready.length === 1) {
       summary = await speak(head, "all", `任务：「${task}」。直接给出完整成果。`);
     }
-    const report = `任务「${task}」${hung.length ? "部分完成" : "已完成"}。\n` +
-      (summary ? `监工汇总：\n${summary}\n` : "监工汇总失败，见群里错误信息。\n") +
-      (hung.length ? `未完成：${hung.join("、")}（见各频道错误信息）\n` : "") +
-      `各成员原文在对应频道，档案已留痕。`;
+    const completed = !!summary && hung.length === 0;
+    const partial = !!summary || results.length > 0;
+    const status = completed ? "已完成" : partial ? "部分完成" : "未完成";
+    const report = `任务「${task}」${status}。\n` +
+      (summary ? `监工真实汇总：\n${summary}\n` : "监工汇总失败，任务不能标记完成。\n") +
+      (hung.length ? `未完成：${hung.join("、")}（见各频道真实错误信息）\n` : "") +
+      (!results.length ? "没有收到任何成员的有效回复。\n" : "") +
+      `成员原文仅包含本次真实 API 回复；任务记录已保存。`;
     $("#report").textContent = report; $("#drawer").hidden = false; syncPanels();
-    $("#task-card").textContent = `任务：${task}\n状态：${hung.length ? "部分完成" : "已完成并汇报"}`;
+    $("#task-card").textContent = `任务：${task}\n状态：${status}`;
     refreshAll();
     return report;
   } finally {
