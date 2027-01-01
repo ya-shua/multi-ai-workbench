@@ -175,6 +175,11 @@
       propose(db, { group, topic: "当前卡点", type: "卡点", content: blocker, source: "用户直说", tags: ["卡点", "项目"], privacy: "组内" }),
       propose(db, { group, topic: "下一步", type: "下一步", content: next, source: "用户直说", tags: ["下一步", "项目"], privacy: "组内" }),
     ];
+    const pending = r.filter((x) => x.status === "待审");
+    if (pending.length) {
+      // A close/update that created conflict proposals is not complete until a human reviews them.
+      return { ok: false, error: `${pending.length}项更新进入待审；审批后重新提交收尾确认`, results: r };
+    }
     db.l1ClosePending = null; db.lastL1At = Date.now();
     return { ok: true, results: r };
   }
