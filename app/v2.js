@@ -1054,8 +1054,9 @@ function renderProjects() {
               targetSelect.appendChild(option);
             });
             const shareMembers = (workspace.members || []).filter(m =>
-              (!item.groupId || m.groupId === item.groupId) &&
-              (item.groupId
+              m.status !== "disabled" &&
+              (item.access !== "group" || m.groupId === item.groupId) &&
+              (item.access === "group"
                 ? /(组长|负责人|项目经理|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || "")
                 : /(项目经理|总负责人|负责人|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || "")));
             const memberSelect = document.createElement("select");
@@ -1087,8 +1088,9 @@ function renderProjects() {
             grantLabel.textContent = "已授权：" + targetName;
             const revokeSelect = document.createElement("select");
             const revokers = (workspace.members || []).filter(m =>
-              (!item.groupId || m.groupId === item.groupId) &&
-              (item.groupId
+              m.status !== "disabled" &&
+              (item.access !== "group" || m.groupId === item.groupId) &&
+              (item.access === "group"
                 ? /(组长|负责人|项目经理|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || "")
                 : /(项目经理|总负责人|负责人|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || "")));
             revokers.forEach(m => {
