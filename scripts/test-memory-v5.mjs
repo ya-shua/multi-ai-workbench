@@ -37,6 +37,22 @@ assert.equal(db.entries[0].content, "第四版结论");
 assert.equal(stale.entry.comparison.old.content, "第二版结论");
 assert.equal(stale.entry.comparison.current.content, "第四版结论");
 
+// L1 close must stay blocked while changed conclusions are pending human approval.
+const closeDb = M.createDb();
+for (const [topic, type, tag, content] of [
+  ["当前结论","结论","结论","旧结论"],
+  ["当前卡点","卡点","卡点","旧卡点"],
+  ["下一步","下一步","下一步","旧下一步"]
+]) M.propose(closeDb,{group:"研发部",topic,type,content,source:"用户直说",tags:[tag],privacy:"组内"});
+M.beginClose(closeDb,"研发部");
+const closeAttempt = M.submitL1Update(closeDb,{group:"研发部",conclusion:"新结论",blocker:"新卡点",next:"新下一步"});
+assert.equal(closeAttempt.ok,false);
+assert.equal(M.canClose(closeDb),false);
+assert.equal(closeDb.pending.length,3);
+for (const p of [...closeDb.pending]) assert.equal(M.approve(closeDb,p.id).status,"人批入库");
+assert.equal(M.submitL1Update(closeDb,{group:"研发部",conclusion:"新结论",blocker:"新卡点",next:"新下一步"}).ok,true);
+assert.equal(M.canClose(closeDb),true);
+
 // If the old version is deleted while a conflict waits, require one re-review,
 // then allow the user to approve the new value as a fresh entry.
 const removedOld = M.propose(db, {...base, topic:"部署路径", content:"旧部署路径"});
