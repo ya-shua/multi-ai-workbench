@@ -175,6 +175,7 @@
     state.sharedArtifacts = arr(state.sharedArtifacts);
     state.projectKnowledge = arr(state.projectKnowledge);
     state.projectKnowledgeHistory = arr(state.projectKnowledgeHistory);
+    state.projectTaskRuns = arr(state.projectTaskRuns);
     state.schemaVersion = SCHEMA_VERSION;
 
     for (const account of state.accounts) {
@@ -414,6 +415,43 @@
     return item;
   }
 
+  function recordProjectTaskRun(state, input) {
+    migrateState(state);
+    const data = obj(input);
+    const projectId = clean(data.projectId);
+    if (!state.projects.some((p) => p.id === projectId)) throw new Error("项目不存在");
+    const groupId = clean(data.groupId) || null;
+    if (groupId && !state.groups.some((g) => g.id === groupId && g.projectId === projectId)) {
+      throw new Error("任务所属小组不存在或不属于当前项目");
+    }
+    const status = clean(data.status);
+    if (!["completed", "partial", "failed", "waiting", "integration"].includes(status)) {
+      throw new Error("任务状态无效");
+    }
+    const task = clean(data.task);
+    if (!task) throw new Error("任务内容不能为空");
+    const run = {
+      id: uniqueStableId("task-run", projectId + "::" + (groupId || "overview") + "::" + Date.now() + "::" + task, state.projectTaskRuns),
+      projectId, groupId, channelId: clean(data.channelId) || null,
+      task, status, report: String(data.report || ""),
+      memberIds: arr(data.memberIds).filter((x) => typeof x === "string"),
+      sourceArtifactIds: arr(data.sourceArtifactIds).filter((x) => typeof x === "string"),
+      createdAt: new Date().toISOString(),
+    };
+    state.projectTaskRuns.unshift(run);
+    state.projectTaskRuns = state.projectTaskRuns.slice(0, 300);
+    return run;
+  }
+
+  function getProjectTaskRuns(state, projectId, groupId = null) {
+    if (!arr(state.projects).some((p) => p.id === projectId)) throw new Error("项目不存在");
+    if (groupId && !arr(state.groups).some((g) => g.id === groupId && g.projectId === projectId)) {
+      throw new Error("小组不存在或不属于当前项目");
+    }
+    return arr(state.projectTaskRuns).filter((run) =>
+      run.projectId === projectId && (!groupId || run.groupId === groupId));
+  }
+
   function removeAccountBindings(state, accountId) {
     for (const key of ["accessRoutes", "projectMembers", "sessions", "runtimeInstances"]) {
       state[key] = arr(state[key]).filter((item) =>
@@ -422,7 +460,7 @@
     state.accounts = arr(state.accounts).filter((a) => a.id !== accountId);
   }
 
-  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, getProjectKnowledge, publishProjectKnowledge, removeAccountBindings };
+  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, getProjectKnowledge, publishProjectKnowledge, recordProjectTaskRun, getProjectTaskRuns, removeAccountBindings };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.WorkbenchDomain = api;
 })(typeof window !== "undefined" ? window : globalThis);
