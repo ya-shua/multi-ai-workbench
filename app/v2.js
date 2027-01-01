@@ -21,26 +21,7 @@ function defaults() {
     schedule: { signinEnabled: true, signinTime: "08:30", dispatchEnabled: false,
       dispatchTime: "09:00", dispatchText: "整理今天的热点选题，监工汇总汇报", log: [], signedDays: {},
       makeupEnabled: true, lastAutoSigninDate: "", lastAutoDispatchDate: "", lastReminderDate: "" },
-    tutorialDone: {}, favorites: ["做一个校园防钓鱼邮件宣传方案", "帮我把这周的实验记录整理成报告"],
-    board: [
-      { id: "b1", title: "演示任务：防钓鱼宣传方案", col: "doing", score: 0 },
-      { id: "b2", title: "整理号池额度，补签到", col: "todo", score: 0 },
-      { id: "b3", title: "评审文案终稿", col: "review", score: 4 },
-      { id: "b4", title: "搭建组织架构", col: "done", score: 5 },
-    ],
-    quotaLedger: [
-      { day: "周一", in: 120, out: 80 }, { day: "周二", in: 110, out: 95 },
-      { day: "周三", in: 130, out: 70 }, { day: "周四", in: 90, out: 105 },
-      { day: "周五", in: 140, out: 88 }, { day: "周六", in: 100, out: 60 },
-      { day: "今天", in: 0, out: 0 },
-    ],
-    ledgerLog: [], notifications: [
-      { id: "n1", text: "欢迎使用 v0.2.0 便携版（真 API 版）：免安装双击运行，更新下载新版 exe 覆盖旧文件，数据存本地不丢。", ts: Date.now(), read: false },
-    ],
-    files: [
-      { id: "f1", name: "防钓鱼宣传方案.md", ver: 3, from: "文案组", content: "# 防钓鱼宣传方案\n核心句：先核对发件地址，再点链接。", ts: Date.now() - 86400000 },
-      { id: "f2", name: "页面组件清单.txt", ver: 2, from: "前端组", content: "header / card / dialog / toast", ts: Date.now() - 43200000 },
-    ],
+    tutorialDone: {}, favorites: [], board: [], quotaLedger: [], ledgerLog: [], notifications: [], files: [],
     memory: {}, adapters: null, offlineQueue: [], appliedTemplate: null, customTemplates: [], phonePaired: false, quotaAlerted: {},
     devices: { pcOnline: true, phoneOnline: true, lockOwner: null, lockAt: 0 },
     signinHistory: null, signinQueue: [],
