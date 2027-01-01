@@ -944,7 +944,40 @@ function renderProjects() {
         const content = document.createElement("p");
         content.textContent = item.content;
         details.append(title, meta, content);
+        const historyItems = (state.projectKnowledgeHistory || []).filter(h => h.knowledgeId === item.id)
+          .sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+        if (historyItems.length) {
+          const historyDetails = document.createElement("details");
+          const historySummary = document.createElement("summary");
+          historySummary.textContent = "历史版本（" + historyItems.length + "）";
+          historyDetails.appendChild(historySummary);
+          historyItems.forEach(h => {
+            const entry = document.createElement("p");
+            entry.className = "hint";
+            entry.textContent = "v" + h.version + " · " + new Date(h.savedAt).toLocaleString() + " · " + h.title + "：" + h.content;
+            historyDetails.appendChild(entry);
+          });
+          details.appendChild(historyDetails);
+        }
         card.appendChild(details);
+        const editButton = document.createElement("button");
+        editButton.type = "button"; editButton.textContent = "编辑并存新版本";
+        editButton.onclick = () => {
+          const nextTitle = prompt("资料标题", item.title);
+          if (nextTitle === null) return;
+          const nextContent = prompt("资料内容", item.content);
+          if (nextContent === null) return;
+          try {
+            window.WorkbenchDomain.saveProjectKnowledge(state, {
+              id: item.id, projectId: selectedId, groupId: item.groupId,
+              access: item.access, title: nextTitle, content: nextContent,
+              kind: item.kind, source: item.source, confidence: item.confidence,
+              verification: item.verification, relatedTaskId: item.relatedTaskId,
+            });
+            saveState(); renderProjects(); notify("资料已更新，旧版本已保留。");
+          } catch (error) { notify("更新失败：" + error.message); }
+        };
+        card.appendChild(editButton);
         if (item.access === "group") {
           const publishers = (workspace.members || []).filter(m => m.groupId === item.groupId &&
             /(组长|负责人|项目经理|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || ""));
