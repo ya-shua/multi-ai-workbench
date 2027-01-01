@@ -1114,7 +1114,7 @@ function renderSettings() {
   const backupDue = !s.lastExport || Date.now() - s.lastExport > 7 * 86400000;
   $2("#settings-v2").innerHTML = `
     ${backupDue ? `<div class="banner">建议导出一份配置备份${s.lastExport ? "（上次已超过 7 天）" : ""}。</div>` : ""}
-    ${sectionTitle("代理", "国外 AI 用你自备的代理，本项目不提供节点")}
+    ${sectionTitle("代理（暂未接入）", "按账号代理转发和系统代理检测尚未实现")}
     <div class="card">
       <div class="kv"><span>跟随系统代理</span>${switchHtml("set-follow-proxy", false, true)}</div>
       <div class="kv"><span>代理地址</span><input id="set-proxy-addr" class="v2-input" value="${esc(s.proxyAddr)}" disabled></div>
@@ -1331,8 +1331,8 @@ function submitTask(text) {
 function render(view) {
   ({ schedule: renderSchedule, phone: renderPhoneApp, templates: renderTemplates, ladder: renderLadder,
      tutorial: renderTutorial, more: renderMore }[view] || (() => {}))();
-  const TODO = { schedule: "签到说明：智谱清言每日登录送200积分（登录即发）；豆包/讯飞星火有签到活动需在平台窗口手动领；DeepSeek/Kimi/通义/元宝无签到。点「用量→一键签到」逐个打开账号窗口。本页自动定时签到为待做，不会假报签到成功。",
-    phone: "⚠ 待做：手机遥控尚未接入，本页是界面演示。真干活请在聊天页发任务。",
+  const TODO = { schedule: "签到说明：目前没有接入任何经过验证的平台签到适配器。网页账号只能打开官网，由用户自行查看和操作；软件不会记录虚假的签到结果。",
+    phone: "手机远程联动尚未接入；本页不会生成模拟配对或在线状态。",
     ladder: "参考信息：天梯为人工整理的大致档位，非官方分数，以各平台实际模型为准。" };
   if (TODO[view]) {
     const el = document.getElementById(view + "-view");
