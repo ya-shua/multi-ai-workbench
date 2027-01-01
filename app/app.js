@@ -7,17 +7,19 @@ const OLD_STATE_KEY = "workbench-state-v2";
 const QUOTA_LABEL = { available: "可用", low: "低额度", empty: "没额度" };
 const QUOTA_MIGRATE = { available: 80, low: 15, empty: 0 };
 const clampPercent = (v) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
-const quotaStatusOf = (pct) => pct <= 0 ? "empty" : pct < 20 ? "low" : "available";
+const quotaStatusOf = (pct) => pct == null ? "unknown" : pct <= 0 ? "empty" : pct < 20 ? "low" : "available";
 function normalizeQuota(a) {
-  if (a.quotaPercent === undefined || a.quotaPercent === null || a.quotaPercent === "")
-    a.quotaPercent = QUOTA_MIGRATE[a.quota] ?? 80;
+  // 平台没有真实额度接口：未知就是 null，绝不默认编一个 80%。
+  if (a.quotaPercent === undefined || a.quotaPercent === null || a.quotaPercent === "") {
+    a.quotaPercent = null; a.quota = "unknown"; return a;
+  }
   a.quotaPercent = clampPercent(a.quotaPercent);
   a.quota = quotaStatusOf(a.quotaPercent);
   return a;
 }
 function setQuotaPercent(a, v) { a.quotaPercent = clampPercent(v); a.quota = quotaStatusOf(a.quotaPercent); }
 const quotaThreshold = () => clampPercent(state?.settings?.quotaAlertThreshold ?? 20);
-const quotaTier = (a) => a.disabled || a.quotaPercent <= 0 ? "grey" : a.quotaPercent < quotaThreshold() ? "red" : a.quotaPercent < 50 ? "yellow" : "green";
+const quotaTier = (a) => a.disabled || a.quotaPercent == null ? "grey" : a.quotaPercent <= 0 ? "grey" : a.quotaPercent < quotaThreshold() ? "red" : a.quotaPercent < 50 ? "yellow" : "green";
 
 function demoOrg() {
   return {
@@ -200,7 +202,7 @@ function addAccount(s, data, save = true) {
     id: "acc-" + Date.now() + "-" + seq + "-" + Math.random().toString(36).slice(2, 7), platform, seq, code,
     nickname: (data.nickname || "").trim() || code,
     role: (data.role || "").trim() || "成员",
-    quotaPercent: clampPercent(data.quotaPercent ?? QUOTA_MIGRATE[data.quota] ?? 80),
+    quotaPercent: data.quotaPercent === undefined || data.quotaPercent === "" ? null : clampPercent(data.quotaPercent),
     quota: "available", disabled: false,
     apiBase: data.apiBase || "", model: data.model || "",
     apiKey: data.apiKey || "", proxy: data.proxy || "", avatarId: data.avatarId || "", avatarCustom: "", mode: data.mode || (data.apiKey?"key":"account"), loginStatus: data.mode==="key"?"Key已配置":data.mode==="local"?"本地就绪":"待登录", modelName: data.modelName || data.model || "", risk:"",
@@ -217,7 +219,7 @@ const isForeign = (a) => a && FOREIGN_PLATFORMS.some((p) => a.platform.includes(
 const proxyOk = (a) => !isForeign(a) || !!(a.proxy || (typeof state !== "undefined" && state.settings && (state.settings.followProxy && state.settings.proxyDetected)));
 const loggedOut = (a) => !!a && (a.mode || "account") === "account" && ["已掉线","登录过期","待登录"].includes(a.loginStatus);
 const usable = (a) => a && !a.disabled && window.WorkbenchAPI.isConfigured(a);
-const statusText = (a) => a.disabled ? "已停用" : window.WorkbenchAPI.isConfigured(a) ? `已配置 · 调用 ${a.usage?.calls || 0} 次`
+const statusText = (a) => a.disabled ? "已停用" : window.WorkbenchAPI.isConfigured(a) ? `已配置 · 用量未获取 · 调用 ${a.usage?.calls || 0} 次`
   : a.mode === "web" ? "网页账号（登录/签到用，绑Key才能进群干活）" : "未配置（填地址/模型/Key）";
 const displayName = (a) => a ? `${a.nickname}（${a.code}）` : "（账号已删除）";
 const hasKey = (a) => window.WorkbenchAPI.isConfigured(a);
@@ -244,7 +246,7 @@ function pickAccount(title, allowNone) {
 function memberHtml(a) {
   if (!a) return `<div class="member grey">（账号已删除）</div>`;
   const grey = !usable(a) ? " grey" : "";
-  const qCls = a.disabled || a.quotaPercent <= 0 || a.quotaPercent < quotaThreshold() ? "bad" : a.quotaPercent < 50 ? "warn" : "ok";
+  const qCls = a.disabled ? "bad" : a.quotaPercent == null ? "warn" : a.quotaPercent <= 0 || a.quotaPercent < quotaThreshold() ? "bad" : a.quotaPercent < 50 ? "warn" : "ok";
   return `<div class="member${grey}">${avatarHtml(a, "mini")}<span class="member-name">${esc(a.nickname)}</span>` +
     `<span class="member-meta">${esc(a.platform)} · ${esc(a.code)} · ${esc(a.role)}</span>` +
     `<span class="badge ${qCls}">${statusText(a)}</span>` +
@@ -672,7 +674,7 @@ function renderPoolSummary() {
     `<div class="pool-sum-row${usable(a) ? "" : " grey"}" data-id="${a.id}">
        <div class="msg-avatar avatar-wrap">${avatarHtml(a)}</div>
        <div><b>${esc(a.nickname)}</b><span class="badge">${esc(a.code)}</span>
-       <span class="badge">${esc(a.role)}</span><span class="badge ${a.disabled || a.quotaPercent <= 0 ? "bad" : a.quotaPercent < quotaThreshold() ? "bad" : a.quotaPercent < 50 ? "warn" : "ok"}">${statusText(a)}</span>
+       <span class="badge">${esc(a.role)}</span><span class="badge ${a.disabled ? "bad" : a.quotaPercent == null ? "warn" : a.quotaPercent <= 0 ? "bad" : a.quotaPercent < quotaThreshold() ? "bad" : a.quotaPercent < 50 ? "warn" : "ok"}">${statusText(a)}</span>
        ${hasKey(a) ? `<span class="badge ok">真实API</span>` : ""}</div>
      </div>`).join("") || `<p class="hint">号池为空。点上方按钮添加第一个 AI 账号，国内免费 API 注册填 key 就能用。</p>`;
   box.querySelectorAll(".pool-sum-row").forEach((row) => {
@@ -873,7 +875,7 @@ const PLATFORM_MODEL = { "豆包":"豆包 2.2 Pro", "DeepSeek":"DeepSeek V4 深�
 const quotaModel = (a) => a.modelName || a.model ||
   Object.entries(PLATFORM_MODEL).find(([k]) => a.platform.includes(k))?.[1] || "默认模型";
 let quotaSort = "percent-desc", quotaFilter = "all", quotaQuery = "", quotaSelectedId = null;
-const quotaStateOf = (a) => a.disabled ? "停用" : !window.WorkbenchAPI.isConfigured(a) ? "未配置" : "可用";
+const quotaStateOf = (a) => a.disabled ? "停用" : !window.WorkbenchAPI.isConfigured(a) ? "未配置" : a.quotaPercent == null ? "用量未获取" : a.quotaPercent <= 0 ? "额度为零（手动记录）" : "已配置";
 function quotaRow(a) {
   const tier = quotaTier(a), pinned = isPinned("accounts", a.id);
   const dot = usable(a) ? "on" : a.disabled || loggedOut(a) ? "off" : "warn";
