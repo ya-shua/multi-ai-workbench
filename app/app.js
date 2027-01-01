@@ -759,6 +759,8 @@ async function runProjectChannelTask(task, channel) {
   const channelId = channel.id;
   const workspace = window.WorkbenchDomain.getProjectWorkspace(state, channel.projectId);
   const group = workspace.groups.find((g) => g.id === channel.groupId);
+  const groupContext = (history[channelId] || []).filter((m) => !m.sys).slice(-24)
+    .map((m) => m.who + "：" + m.text).join("\n").slice(0, 5000);
   const allMembers = workspace.members.filter((m) => m.groupId === channel.groupId && m.status !== "disabled");
   const available = allMembers.map((member) => ({
     member, account: byId(member.accountId),
@@ -784,7 +786,8 @@ async function runProjectChannelTask(task, channel) {
     for (const entry of workers) {
       const roleName = entry.role?.name || "成员";
       const answer = await speak(entry.account, channelId,
-        "任务：「" + task + "」。你在项目「" + workspace.project.name + "」的小组「" + (group?.name || "小组") + "」担任「" + roleName + "」。这是你的独立职位身份。请直接提交负责部分的可交付成果，不要只写计划。若同一账号有其他职位，不要代替其他职位作答。",
+        "任务：「" + task + "」。你在项目「" + workspace.project.name + "」的小组「" + (group?.name || "小组") + "」担任「" + roleName + "」。这是你的独立职位身份。请直接提交负责部分的可交付成果，不要只写计划。若同一账号有其他职位，不要代替其他职位作答。" +
+          (groupContext ? "\n本组近期群聊上下文（仅当前小组）：\n" + groupContext : ""),
         { modelVersionId: entry.member.modelVersionId || null, accessRouteId: entry.member.accessRouteId || null, roleName });
       if (answer) results.push("【" + roleName + " · " + entry.account.nickname + "】\n" + answer);
       else hung.push(roleName + "（调用失败）");
@@ -806,7 +809,7 @@ async function runProjectChannelTask(task, channel) {
     const partial = !!summary || results.length > 0;
     const status = completed ? "待组长提交" : partial ? "部分完成，待检查" : "未完成";
     const report = "项目「" + workspace.project.name + "」/小组「" + (group?.name || "小组") + "」任务「" + task + "」" + status + "。\n" +
-      (summary ? "本组负责人整合：\n" + summary + "\n" : "负责人整合未成功，不能提交正式成果。\n") +
+      (summary ? "本组负责人整合：\n" + summary + "\n" : "负责人整合未成功，草稿仍需由组长检查并补齐整合后再提交。\n") +
       (results.length ? "成员成果：\n" + results.join("\n\n") + "\n" : "没有成员成果。\n") +
       (hung.length ? "未完成：" + hung.join("、") + "\n" : "") +
       "本次任务只使用当前项目小组成员的真实 API 回复。";
