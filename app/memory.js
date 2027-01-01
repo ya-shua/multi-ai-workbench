@@ -288,9 +288,10 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       <div id="mem-result" class="hint"></div>
     </div>
     <div class="v2-card"><h3>待审区（人只批这里）</h3>
-      ${db.pending.map((p) => `<p>${esc(p.group)}·${esc(p.topic)}：${esc(p.content)}
-        <span class="hint">${esc((p.reasons || []).join("；"))}</span>
-        <button data-mem-approve="${p.id}">批</button><button data-mem-reject="${p.id}">驳</button></p>`).join("") || '<p class="hint">空</p>'}
+      ${db.pending.map((p) => `<div class="mem-pending"><p>${esc(p.group)}·${esc(p.topic)}：${esc(p.content)}
+        <span class="hint">${esc((p.reasons || []).join("；"))}</span></p>
+        ${p.comparison ? `<div class="hint"><b>冲突对比（批准后才替换）</b><p>旧版 v${p.comparison.old?.version || "已删除"}：${esc(p.comparison.old?.content || "当前旧版已不存在")}</p><p>新版：${esc(p.comparison.proposed.content)}</p></div>` : ""}
+        <button data-mem-approve="${p.id}">批准</button><button data-mem-reject="${p.id}">驳回</button></div>`).join("") || '<p class="hint">空</p>'}
     </div>
     <div class="v2-card"><h3>生效条目</h3><div id="mem-list">
       ${db.entries.map((e) => `<p><b>${esc(e.group)}·${esc(e.topic)}</b> v${e.version} ${M.layerOf(e)} ${esc(e.privacy)}
