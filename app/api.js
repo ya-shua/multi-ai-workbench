@@ -13,7 +13,12 @@ const PRESETS = {
   "Ollama（本地）": { base: "http://localhost:11434", model: "qwen3:8b", mode: "local" },
   "自定义":     { base: "", model: "", mode: "key" },
 };
-const isLocal = (a) => a && (a.mode === "local" || /localhost|127\.0\.0\.1/.test(a.apiBase || ""));
+const isLocal = (a) => {
+  if (!a) return false;
+  if (a.mode === "local") return true;
+  try { return ["localhost", "127.0.0.1", "::1"].includes(new URL(a.apiBase).hostname); }
+  catch (e) { return false; }
+};
 function isConfigured(a) {
   if (!a || !(a.apiBase || "").trim() || !(a.model || "").trim()) return false;
   return isLocal(a) || !!(a.apiKey || "").trim();
