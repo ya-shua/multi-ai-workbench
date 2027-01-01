@@ -88,6 +88,22 @@ ok("项目总群 AI 只注入项目级正式共享资料",
   appSource.includes("const projectKnowledge = window.WorkbenchDomain.getProjectKnowledge(state, channel.projectId, null)") &&
   appSource.includes("不得读取任何小组内部资料"));
 
+ok("项目任务执行记录持久化并限制项目/小组范围",
+  domainSource.includes("function recordProjectTaskRun") &&
+  domainSource.includes("function getProjectTaskRuns") &&
+  domainSource.includes("run.projectId === projectId"));
+ok("小组任务成功、部分完成和失败均保留记录",
+  appSource.includes("recordProjectTaskRun(state") &&
+  appSource.includes('status: completed ? "completed" : partial ? "partial" : "failed"') &&
+  appSource.includes('status: "failed"'));
+ok("项目整合等待、失败和执行结果均保留记录",
+  appSource.includes('status: "waiting"') &&
+  appSource.includes('status: answer ? "integration" : "failed"'));
+ok("项目页面提供任务记录筛选和详情",
+  v2Source.includes("project-task-history-filter") &&
+  v2Source.includes("getProjectTaskRuns") &&
+  v2Source.includes("项目任务记录"));
+
 // 6 gitignore
 const gi=read(".gitignore");
 ok(".gitignore 排除预览/zip/env/key", gi.includes("预览.html")&&gi.includes("*.zip")&&gi.includes("*.env")&&gi.includes("*.key"));
