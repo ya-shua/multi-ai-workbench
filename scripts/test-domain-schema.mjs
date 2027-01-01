@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
-  migrateState, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, getProjectKnowledge, publishProjectKnowledge, recordProjectTaskRun, getProjectTaskRuns, removeAccountBindings
+  migrateState, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, getProjectKnowledge, publishProjectKnowledge, recordProjectTaskRun, getProjectTaskRuns, shareProjectKnowledge, revokeProjectKnowledgeShare, removeAccountBindings
 } = require("../app/domain.js");
 
 const legacy = {
@@ -147,6 +147,19 @@ assert.equal(getProjectKnowledge(state, projectB.id, null).length, 1,
 assert.equal(getProjectKnowledge(state, projectB.id, groupB.id).length, 1);
 assert.equal(getProjectKnowledge(state, "project-default", null).length, 0,
   "发布资料仍不得跨项目泄漏");
+assert.throws(() => shareProjectKnowledge(state, privateKnowledge.id, "project-default", memberB1.id),
+  /只有来源小组组长或项目负责人可以授权跨项目共享/,
+  "普通成员不能跨项目授权资料");
+const grant = shareProjectKnowledge(state, privateKnowledge.id, "project-default", leadMember.id);
+assert.equal(grant.status, "active");
+const crossProjectCopy = getProjectKnowledge(state, "project-default", null).find(x => x.shareGrantId === grant.id);
+assert.equal(crossProjectCopy.sharedFromProjectId, projectB.id,
+  "目标项目只能通过显式授权引用来源资料");
+assert.equal(getProjectKnowledge(state, "project-default", null).some(x => x.id === privateKnowledge.id), false,
+  "未授权时目标项目不能直接读取来源资料");
+revokeProjectKnowledgeShare(state, grant.id, leadMember.id);
+assert.equal(getProjectKnowledge(state, "project-default", null).some(x => x.shareGrantId === grant.id), false,
+  "撤销授权后目标项目立即失去资料读取权限");
 const projectWideKnowledge = saveProjectKnowledge(state, {
   projectId: projectB.id, access: "project", title: "项目级决策",
   content: "所有小组可引用", kind: "决策", source: "项目负责人确认",
