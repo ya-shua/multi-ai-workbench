@@ -825,6 +825,52 @@ function renderProjects() {
       </div>
     ` : ""}
   `;
+  if (workspace) {
+    const panel = document.createElement("div");
+    panel.className = "v2-card";
+    panel.innerHTML = "<h3>成果提交与项目共享</h3><p class=\"hint\">小组成果草稿默认仅留在本组。只有组长/负责人正式提交后，才会进入当前项目共享成果区。</p>";
+    const drafts = workspace.pendingArtifacts || [];
+    if (!drafts.length) panel.innerHTML += "<p class=\"hint\">目前没有待提交草稿。</p>";
+    drafts.forEach((artifact) => {
+      const submitters = (workspace.members || []).filter((m) => m.groupId === artifact.groupId &&
+        /(组长|负责人|项目经理|leader)/i.test(roles.find((r) => r.id === m.roleId)?.name || ""));
+      const row = document.createElement("div");
+      row.className = "v2-row";
+      const title = document.createElement("span");
+      title.textContent = (artifact.name || artifact.task || "未命名成果") + " · 待提交";
+      const select = document.createElement("select");
+      select.dataset.artifactSubmitter = artifact.id;
+      submitters.forEach((member) => {
+        const option = document.createElement("option");
+        option.value = member.id;
+        const account = (state.accounts || []).find((a) => a.id === member.accountId);
+        option.textContent = (account?.nickname || member.accountId) + " · " + (roles.find((r) => r.id === member.roleId)?.name || "");
+        select.appendChild(option);
+      });
+      const button = document.createElement("button");
+      button.type = "button"; button.dataset.artifactSubmit = artifact.id;
+      button.textContent = "正式提交"; button.disabled = !submitters.length;
+      row.append(title, select, button); panel.appendChild(row);
+    });
+    const submitted = workspace.artifacts || [];
+    if (submitted.length) {
+      const heading = document.createElement("h4"); heading.textContent = "项目共享成果"; panel.appendChild(heading);
+      submitted.forEach((artifact) => {
+        const row = document.createElement("p"); row.className = "hint";
+        row.textContent = (artifact.name || artifact.task || "成果") + " · 已正式提交";
+        panel.appendChild(row);
+      });
+    }
+    body.appendChild(panel);
+    panel.querySelectorAll("[data-artifact-submit]").forEach((button) => button.onclick = () => {
+      const select = panel.querySelector('[data-artifact-submitter="' + button.dataset.artifactSubmit + '"]');
+      if (!select?.value) { notify("需要先在该小组设置组长/负责人职位成员。"); return; }
+      try {
+        window.WorkbenchDomain.submitProjectArtifact(state, button.dataset.artifactSubmit, select.value);
+        saveState(); renderProjects(); notify("成果已正式提交，仅在当前项目共享。");
+      } catch (error) { notify("提交失败：" + error.message); }
+    });
+  }
   const projectForm = body.querySelector("#project-create-form");
   projectForm.onsubmit = e => {
     e.preventDefault();
@@ -881,7 +927,7 @@ function renderMore() {
   ["view-org","view-archive","view-settings"].forEach((id) => { const el = document.getElementById(id); if (el && park) { el.hidden = true; park.appendChild(el); } });
   const META = { board:["看板","任务待办到完成，评审打分在这里。"], ledger:["账本","用户手动录入的额度领取与消耗记录。"],
     files:["文件","AI 产出存这里，带版本可导出。"], memory:["记忆","每组的偏好与历史结论，派活自动带上。"],
-    models:["模型档案","能力标签按具体模型型号和版本维护，不按工作台品牌维护。"], projects:["项目","独立管理项目、小组、职位和成员；项目聊天隔离仍在接入中。"],
+    models:["模型档案","能力标签按具体模型型号和版本维护，不按工作台品牌维护。"], projects:["项目","项目群聊可独立派活；组长正式提交的成果才进入项目共享区。"],
     adapters:["适配器","网页平台专用适配器尚未接入，暂不支持自动签到或网页派活。"], notify:["通知","任务完成、额度告急、登录过期都在这里。"],
     fav:["收藏","好用的派活话术存这里，一键再发。"], org:["组织","头—组—子组，改名、加子组、设组长。"],
     archive:["档案","任务单、监工汇报与留痕记录。"], tutorial:["教程","注册与 API 申请步骤参考；免费政策以官网为准。"],
