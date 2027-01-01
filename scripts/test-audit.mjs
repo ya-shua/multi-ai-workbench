@@ -45,7 +45,7 @@ ok("项目群聊不混入旧组织树频道", appSource.includes('c.source === "
 // 项目级任务派发与成果提交隔离
 ok("项目频道任务走项目专属派发器", appSource.includes("runProjectChannelTask") && appSource.includes("activeProjectChannel"));
 ok("项目派活只读取当前项目工作区成员", appSource.includes("getProjectWorkspace(state, channel.projectId)") && appSource.includes("m.groupId === channel.groupId"));
-ok("同账号多职位按成员实例逐个派活", appSource.includes("entry.member.id !== coordinator.member.id") && appSource.includes("entry.member.modelVersionId"));
+ok("同账号多职位按成员实例逐个派活", appSource.includes("x.member.id !== coordinator.member.id") && appSource.includes("entry.member.modelVersionId"));
 ok("项目成员模型调用使用成员接入入口", appSource.includes("accessRouteId: entry.member.accessRouteId") && appSource.includes("options.accessRouteId || acc.primaryAccessRouteId"));
 ok("项目成果先保存为草稿", appSource.includes('status: "draft"') && appSource.includes("state.sharedArtifacts.unshift"));
 ok("只有组长/负责人能正式提交", read("app/domain.js").includes("function submitProjectArtifact") && read("app/domain.js").includes("只有该小组的组长或负责人职位可以正式提交成果"));
