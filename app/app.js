@@ -205,7 +205,7 @@ const byId = (id) => state.accounts.find((a) => a.id === id);
 const FOREIGN_PLATFORMS = ["Muse","GPT","Gemini","Grok","Claude","ChatGPT"];
 const isForeign = (a) => a && FOREIGN_PLATFORMS.some((p) => a.platform.includes(p));
 const proxyOk = (a) => !isForeign(a) || !!(a.proxy || (typeof state !== "undefined" && state.settings && (state.settings.followProxy && state.settings.proxyDetected)));
-const loggedOut = (a) => !!a && (a.mode || "account") === "account" && ["已掉线","登录过期","待登录"].includes(a.loginStatus);
+const loggedOut = (a) => !!a && (a.mode || "account") === "account" && ["已掉线","登录过期","待登录","未验证登录"].includes(a.loginStatus);
 const usable = (a) => a && !a.disabled && window.WorkbenchAPI.isConfigured(a);
 const statusText = (a) => a.disabled ? "已停用" : window.WorkbenchAPI.isConfigured(a) ? `已配置 · 用量未获取 · 调用 ${a.usage?.calls || 0} 次`
   : a.mode === "web" ? "网页账号（登录/签到用，绑Key才能进群干活）" : "未配置（填地址/模型/Key）";
