@@ -52,7 +52,8 @@ assert.ok(memberForA1, "迁移应保留项目成员");
 const a1ModelId = state.accounts.find(a => a.id === "a1").modelVersionIds[0];
 setProjectMemberModel(state, memberForA1.id, a1ModelId);
 assert.equal(memberForA1.modelVersionId, a1ModelId, "项目成员可以绑定账号已关联的具体模型");
-assert.throws(() => setProjectMemberModel(state, memberForA1.id, linked.model.id),
+const qwenModelId = state.modelVersions.find(m => m.modelId === "qwen3-max").id;
+assert.throws(() => setProjectMemberModel(state, memberForA1.id, qwenModelId),
   /尚未关联到成员账号/, "成员不能选择其他账号的模型");
 
 removeAccountBindings(state, "a2");
