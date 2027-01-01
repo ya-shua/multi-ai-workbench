@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
-  migrateState, linkModelToAccount, removeAccountBindings
+  migrateState, linkModelToAccount, setProjectMemberModel, removeAccountBindings
 } = require("../app/domain.js");
 
 const legacy = {
@@ -47,6 +47,13 @@ assert.equal(state.modelVersions.filter(m => m.modelId === "deepseek-v4" && m.ve
 assert.equal(state.accounts.find(a => a.id === "a1").modelVersionIds.length, 1,
   "用户确认底层型号后，应解除旧的未知型号绑定");
 assert.equal(state.modelVersions.length, 3, "未确认厂商的旧档案、已确认型号和另一个型号应分别保留");
+const memberForA1 = state.projectMembers.find(m => m.accountId === "a1");
+assert.ok(memberForA1, "迁移应保留项目成员");
+const a1ModelId = state.accounts.find(a => a.id === "a1").modelVersionIds[0];
+setProjectMemberModel(state, memberForA1.id, a1ModelId);
+assert.equal(memberForA1.modelVersionId, a1ModelId, "项目成员可以绑定账号已关联的具体模型");
+assert.throws(() => setProjectMemberModel(state, memberForA1.id, linked.model.id),
+  /尚未关联到成员账号/, "成员不能选择其他账号的模型");
 
 removeAccountBindings(state, "a2");
 assert.equal(state.accounts.some(a => a.id === "a2"), false);
