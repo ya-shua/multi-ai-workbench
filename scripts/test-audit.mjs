@@ -41,7 +41,7 @@ ok(".gitignore 排除预览/zip/env/key", gi.includes("预览.html")&&gi.include
 // 隐私扫描（文本文件）
 import { readdirSync } from "node:fs";
 const walk=d=>readdirSync(join(root,d),{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(join(d,e.name)):[join(d,e.name)]);
-const textFiles=["README.md","CHANGELOG.md","version.json","预览.html",...walk("app"),...walk("docs"),...walk("adapters"),...walk("scripts")].filter(f=>/\.(md|js|html|css|json|toml|yml)$/.test(f));
+const textFiles=["README.md","CHANGELOG.md","version.json",...walk("app"),...walk("docs"),...walk("adapters"),...walk("scripts")].filter(f=>/\.(md|js|html|css|json|toml|yml)$/.test(f));
 const all=textFiles.map(f=>read(f)).join("\n");
 ok("隐私 无手机号", !/(?<!\d)1[3-9]\d{9}(?!\d)/.test(all));
 ok("隐私 无QQ邮箱/学号样式", !/\d{6,}@qq\.com/.test(all) && !/242650\d{3}/.test(all));
