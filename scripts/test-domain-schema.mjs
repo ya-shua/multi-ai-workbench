@@ -150,14 +150,19 @@ assert.equal(getProjectKnowledge(state, "project-default", null).length, 0,
 assert.throws(() => shareProjectKnowledge(state, privateKnowledge.id, "project-default", memberB1.id),
   /只有来源小组组长或项目负责人可以授权跨项目共享/,
   "普通成员不能跨项目授权资料");
+const managerRole = createProjectRole(state, projectB.id, "项目经理", "管理项目级资料授权");
+const managerMember = assignProjectMember(state, projectB.id, groupB.id, "a2", managerRole.id);
+assert.throws(() => shareProjectKnowledge(state, privateKnowledge.id, "project-default", leadMember.id),
+  /只有来源小组组长或项目负责人可以授权跨项目共享/,
+  "资料发布为项目共享后，小组组长不能越权授权整个项目");
 assert.equal(getProjectKnowledge(state, "project-default", null).some(x => x.id === privateKnowledge.id), false,
   "授权前目标项目不能直接读取来源资料");
-const grant = shareProjectKnowledge(state, privateKnowledge.id, "project-default", leadMember.id);
+const grant = shareProjectKnowledge(state, privateKnowledge.id, "project-default", managerMember.id);
 assert.equal(grant.status, "active");
 const crossProjectCopy = getProjectKnowledge(state, "project-default", null).find(x => x.shareGrantId === grant.id);
 assert.equal(crossProjectCopy.sharedFromProjectId, projectB.id,
   "目标项目只能通过显式授权引用来源资料");
-revokeProjectKnowledgeShare(state, grant.id, leadMember.id);
+revokeProjectKnowledgeShare(state, grant.id, managerMember.id);
 assert.equal(getProjectKnowledge(state, "project-default", null).some(x => x.shareGrantId === grant.id), false,
   "撤销授权后目标项目立即失去资料读取权限");
 const projectWideKnowledge = saveProjectKnowledge(state, {
@@ -174,8 +179,6 @@ assert.equal(getProjectKnowledge(state, "project-default", null).some(x => x.id 
 assert.throws(() => shareProjectKnowledge(state, projectWideKnowledge.id, "project-default", leadMember.id),
   /只有来源小组组长或项目负责人/,
   "仅有小组组长身份不能授权整个项目级资料");
-const managerRole = createProjectRole(state, projectB.id, "项目经理", "管理项目级资料授权");
-const managerMember = assignProjectMember(state, projectB.id, groupB.id, "a2", managerRole.id);
 const projectGrant = shareProjectKnowledge(state, projectWideKnowledge.id, "project-default", managerMember.id);
 assert.equal(getProjectKnowledge(state, "project-default", null).some(x => x.shareGrantId === projectGrant.id), true,
   "项目负责人可以显式授权项目级资料");
