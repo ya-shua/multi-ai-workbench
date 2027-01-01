@@ -176,6 +176,7 @@
     state.projectKnowledge = arr(state.projectKnowledge);
     state.projectKnowledgeHistory = arr(state.projectKnowledgeHistory);
     state.projectTaskRuns = arr(state.projectTaskRuns);
+    state.projectKnowledgeGrants = arr(state.projectKnowledgeGrants);
     state.schemaVersion = SCHEMA_VERSION;
 
     for (const account of state.accounts) {
@@ -379,10 +380,22 @@
     if (groupId && !arr(state.groups).some((g) => g.id === groupId && g.projectId === projectId)) {
       throw new Error("小组不存在或不属于当前项目");
     }
-    return arr(state.projectKnowledge).filter((item) =>
+    const owned = arr(state.projectKnowledge).filter((item) =>
       item.projectId === projectId &&
       (item.access === "project" || (groupId && item.access === "group" && item.groupId === groupId))
     );
+    const grants = arr(state.projectKnowledgeGrants).filter((grant) =>
+      grant.targetProjectId === projectId && grant.status === "active");
+    const shared = grants.map((grant) => {
+      const source = arr(state.projectKnowledge).find((item) =>
+        item.id === grant.knowledgeId && item.projectId === grant.sourceProjectId);
+      return source ? {
+        ...source, access: "project", groupId: null,
+        sharedFromProjectId: grant.sourceProjectId,
+        shareGrantId: grant.id,
+      } : null;
+    }).filter(Boolean);
+    return [...owned, ...shared];
   }
 
   function publishProjectKnowledge(state, knowledgeId, submitterMemberId) {
@@ -413,6 +426,54 @@
     item.version += 1;
     item.updatedAt = item.publishedAt;
     return item;
+  }
+
+  function shareProjectKnowledge(state, knowledgeId, targetProjectId, submitterMemberId) {
+    migrateState(state);
+    const item = state.projectKnowledge.find((x) => x.id === knowledgeId);
+    if (!item) throw new Error("资料不存在");
+    if (!state.projects.some((p) => p.id === targetProjectId)) throw new Error("目标项目不存在");
+    if (item.projectId === targetProjectId) throw new Error("不能向资料所属项目重复授权");
+    const member = state.projectMembers.find((m) =>
+      m.id === submitterMemberId && m.projectId === item.projectId && m.status !== "disabled");
+    if (!member || (item.groupId && member.groupId !== item.groupId)) {
+      throw new Error("授权人不是资料所属范围内的有效成员");
+    }
+    const role = state.roles.find((r) => r.id === member.roleId);
+    if (!role || !/(组长|负责人|项目经理|总负责人|leader)/i.test(role.name || "")) {
+      throw new Error("只有来源小组组长或项目负责人可以授权跨项目共享");
+    }
+    const existing = state.projectKnowledgeGrants.find((g) =>
+      g.knowledgeId === item.id && g.sourceProjectId === item.projectId &&
+      g.targetProjectId === targetProjectId && g.status === "active");
+    if (existing) return existing;
+    const grant = {
+      id: uniqueStableId("knowledge-grant", item.id + "::" + targetProjectId, state.projectKnowledgeGrants),
+      knowledgeId: item.id, sourceProjectId: item.projectId, targetProjectId,
+      sharedByMemberId: member.id, status: "active", createdAt: new Date().toISOString(),
+    };
+    state.projectKnowledgeGrants.unshift(grant);
+    return grant;
+  }
+
+  function revokeProjectKnowledgeShare(state, grantId, submitterMemberId) {
+    migrateState(state);
+    const grant = state.projectKnowledgeGrants.find((g) => g.id === grantId && g.status === "active");
+    if (!grant) throw new Error("共享授权不存在或已撤销");
+    const item = state.projectKnowledge.find((x) => x.id === grant.knowledgeId && x.projectId === grant.sourceProjectId);
+    const member = state.projectMembers.find((m) =>
+      m.id === submitterMemberId && m.projectId === grant.sourceProjectId && m.status !== "disabled");
+    if (!item || !member || (item.groupId && member.groupId !== item.groupId)) {
+      throw new Error("撤销人不是资料所属范围内的有效成员");
+    }
+    const role = state.roles.find((r) => r.id === member.roleId);
+    if (!role || !/(组长|负责人|项目经理|总负责人|leader)/i.test(role.name || "")) {
+      throw new Error("只有来源小组组长或项目负责人可以撤销跨项目共享");
+    }
+    grant.status = "revoked";
+    grant.revokedByMemberId = member.id;
+    grant.revokedAt = new Date().toISOString();
+    return grant;
   }
 
   function recordProjectTaskRun(state, input) {
@@ -460,7 +521,7 @@
     state.accounts = arr(state.accounts).filter((a) => a.id !== accountId);
   }
 
-  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, getProjectKnowledge, publishProjectKnowledge, recordProjectTaskRun, getProjectTaskRuns, removeAccountBindings };
+  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, getProjectKnowledge, publishProjectKnowledge, recordProjectTaskRun, getProjectTaskRuns, shareProjectKnowledge, revokeProjectKnowledgeShare, removeAccountBindings };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.WorkbenchDomain = api;
 })(typeof window !== "undefined" ? window : globalThis);
