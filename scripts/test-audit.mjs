@@ -91,8 +91,10 @@ ok("项目总群 AI 只注入项目级正式共享资料",
 ok("跨项目资料共享必须显式授权并可撤销",
   domainSource.includes("function shareProjectKnowledge") &&
   domainSource.includes("function revokeProjectKnowledgeShare") &&
+  domainSource.includes("const groupScoped = item.access === \"group\"") &&
   domainSource.includes("grant.targetProjectId === projectId && grant.status === \"active\"") &&
-  domainSource.includes('grant.status = "revoked"'));
+  domainSource.includes('grant.status = "revoked"') &&
+  v2Source.includes("item.access === \"group\""));
 ok("跨项目共享 UI 提供授权和撤销入口",
   v2Source.includes("授权共享到项目") &&
   v2Source.includes("撤销授权") &&
