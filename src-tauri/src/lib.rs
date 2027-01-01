@@ -62,18 +62,23 @@ async fn api_http_post(
     body: serde_json::Value,
     timeout_ms: Option<u64>,
 ) -> Result<serde_json::Value, String> {
-    let local_http = url.starts_with("http://localhost")
-        || url.starts_with("http://127.0.0.1")
-        || url.starts_with("http://[::1]");
-    if !url.starts_with("https://") && !local_http {
-        return Err("API 地址必须使用 HTTPS；仅允许本机 Ollama 使用 HTTP".into());
+    let parsed = reqwest::Url::parse(&url).map_err(|e| format!("API 地址不合法: {e}"))?;
+    let local_http = parsed.scheme() == "http"
+        && matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "::1"));
+    if parsed.scheme() != "https" && !local_http {
+        return Err("API 地址必须使用 HTTPS；仅允许 localhost/127.0.0.1/::1 上的 Ollama 使用 HTTP".into());
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("API 地址不能在 URL 中嵌入用户名或密码".into());
     }
     let timeout = std::time::Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(1_000, 300_000));
     let client = reqwest::Client::builder()
         .timeout(timeout)
+        // API Key 不得跟随 30x 跳转发送到另一地址。
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))?;
-    let mut request = client.post(&url).json(&body);
+    let mut request = client.post(parsed).json(&body);
     if let Some(key) = api_key.filter(|k| !k.trim().is_empty()) {
         request = request.bearer_auth(key.trim());
     }
