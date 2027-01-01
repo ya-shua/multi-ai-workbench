@@ -36,6 +36,5 @@ assert.ok(app.includes('if (!Array.isArray(s.pinned[key])) s.pinned[key] = []'))
 assert.ok(app.includes("const previousState = JSON.parse(JSON.stringify(state));"));
 assert.ok(app.includes('if (!saveState()) {\n        state = previousState;'));
 const api = fs.readFileSync(new URL("../app/api.js", import.meta.url), "utf8");
-const html = fs.readFileSync(new URL("../app/index.html", import.meta.url), "utf8");
 assert.ok(api.includes('"WorkBuddy": { loginUrl: "https://www.workbuddy.ai"'));
 assert.ok(html.includes("<option>WorkBuddy</option>"));
