@@ -35,6 +35,7 @@ ok("workflow mac/linux单格式", wf.includes("bundles: dmg")&&wf.includes("bund
 ok("workflow Linux依赖", wf.includes("libwebkit2gtk-4.1-dev")&&wf.includes("libayatana-appindicator3-dev"));
 ok("workflow upload无文件报错", wf.includes("if-no-files-found: error"));
 ok("tauri 图标清单含 ico/icns", JSON.stringify(tauri.bundle.icon).includes("icon.ico")&&JSON.stringify(tauri.bundle.icon).includes("icon.icns"));
+ok("安全 CSP 禁止任意明文 HTTP", !tauri.app.security.csp.split("connect-src ")[1]?.split(";")[0].includes("http:") && tauri.app.security.csp.includes("https:") && tauri.app.security.csp.includes("ws://127.0.0.1:1420"));
 // 6 gitignore
 const gi=read(".gitignore");
 ok(".gitignore 排除预览/zip/env/key", gi.includes("预览.html")&&gi.includes("*.zip")&&gi.includes("*.env")&&gi.includes("*.key"));
