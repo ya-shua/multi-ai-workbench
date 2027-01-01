@@ -29,6 +29,10 @@ jobs:
           ! grep -q "演示用近 6 天签到历史" app/v2.js
           ! grep -q "demoNames" app/v2.js
           grep -q "return false" app/v2.js
+          ! grep -q "quotaFly" app/v2.js
+          ! grep -q "recordSignin" app/v2.js
+          ! grep -q "browserStage" app/v2.js
+          ! grep -q "data-device-toggle" app/v2.js
           grep -q "board: \[\]" app/v2.js
           grep -q "quotaLedger: \[\]" app/v2.js
           grep -q 'quotaPercent == null ? "warn"' app/app.js
