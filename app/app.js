@@ -1021,11 +1021,8 @@ $("#btn-restore").onclick = () => {
 
 // ---------- 额度界面（叠号式账号列表）：一行一个号 + 右侧详情 ----------
 // 参考叠号的清爽列表风（头像/昵称/大进度条/百分比），不照抄其商标素材。
-const PLATFORM_MODEL = { "豆包":"豆包 2.2 Pro", "DeepSeek":"DeepSeek V4 深度思考版", "Kimi":"Kimi K2",
-  "通义":"通义千问 Qwen3 Max", "智谱":"智谱 GLM-4.6", "硅基流动":"DeepSeek V4 通用版", "Today AI":"Today AI 国内版 · 个人智能体", "Ollama":"Ollama Qwen3 8B 本地版",
-  "Muse":"Muse Spark", "GPT":"GPT-5.2", "ChatGPT":"GPT-5.2", "Gemini":"Gemini 3 Pro", "Grok":"Grok 4.1", "Claude":"Claude Sonnet 4.5" };
-const quotaModel = (a) => a.modelName || a.model ||
-  Object.entries(PLATFORM_MODEL).find(([k]) => a.platform.includes(k))?.[1] || "默认模型";
+// 不根据账号入口/工作台名称猜测底层模型；未知就明确显示未知。
+const quotaModel = (a) => a.model || a.modelName || "底层模型未知";
 let quotaSort = "percent-desc", quotaFilter = "all", quotaQuery = "", quotaSelectedId = null;
 const quotaStateOf = (a) => a.disabled ? "停用" : !window.WorkbenchAPI.isConfigured(a) ? (a.mode === "web" ? "网页账号" : "未配置") : !apiVerified(a) ? (a.lastTest?.startsWith("✗ ") ? "测试失败" : "待测试") : a.quotaPercent == null ? "用量未获取" : a.quotaPercent <= 0 ? "额度为零（手动记录）" : "连通已验证";
 function quotaRow(a) {
