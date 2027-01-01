@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
-  migrateState, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, removeAccountBindings
+  migrateState, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, getProjectKnowledge, publishProjectKnowledge, removeAccountBindings
 } = require("../app/domain.js");
 
 const legacy = {
@@ -114,6 +114,52 @@ assert.equal(getProjectWorkspace(state, projectB.id).artifacts.length, 1,
   "组长提交后成果才进入当前项目共享区");
 assert.equal(getProjectWorkspace(state, "project-default").artifacts.length, 0,
   "正式成果仍然不能跨项目泄漏");
+
+// 项目资料/记忆按项目与小组隔离；跨组共享必须由组长明确发布。
+const privateKnowledge = saveProjectKnowledge(state, {
+  projectId: projectB.id, groupId: groupB.id, access: "group",
+  title: "研发组内部方案", content: "仅研发组可见", kind: "技术方案",
+  source: "研发组讨论", confidence: "已验证", verification: "已验证",
+  relatedTaskId: "task-b-1"
+});
+assert.equal(privateKnowledge.version, 1);
+assert.equal(getProjectKnowledge(state, projectB.id, groupB.id).length, 1,
+  "所属小组可以读取自己的内部资料");
+assert.equal(getProjectKnowledge(state, projectB.id, null).length, 0,
+  "项目总览不得读取未发布的小组内部资料");
+assert.equal(getProjectKnowledge(state, "project-default", null).length, 0,
+  "其他项目不得读取该资料");
+assert.throws(() => saveProjectKnowledge(state, {
+  projectId: projectB.id, groupId: memberForA1.groupId, access: "group",
+  title: "错误归属", content: "不允许"
+}), /小组不存在或不属于当前项目/);
+assert.throws(() => saveProjectKnowledge(state, {
+  projectId: projectB.id, groupId: groupB.id, access: "invalid",
+  title: "错误权限", content: "不允许"
+}), /资料访问范围无效/);
+assert.throws(() => publishProjectKnowledge(state, privateKnowledge.id, memberB1.id),
+  /只有该小组的组长或负责人/,
+  "普通成员不能把小组内部资料提升为项目共享资料");
+publishProjectKnowledge(state, privateKnowledge.id, leadMember.id);
+assert.equal(privateKnowledge.access, "project");
+assert.equal(getProjectKnowledge(state, projectB.id, null).length, 1,
+  "组长发布后项目总群可读取正式共享资料");
+assert.equal(getProjectKnowledge(state, projectB.id, groupB.id).length, 1);
+assert.equal(getProjectKnowledge(state, "project-default", null).length, 0,
+  "发布资料仍不得跨项目泄漏");
+const beforeKnowledgeVersion = privateKnowledge.version;
+saveProjectKnowledge(state, {
+  id: privateKnowledge.id, projectId: projectB.id, groupId: groupB.id,
+  access: "project", title: "研发组内部方案", content: "更新后的正式方案",
+  kind: "技术方案", confidence: "已验证", verification: "已验证"
+});
+assert.equal(privateKnowledge.version, beforeKnowledgeVersion + 1,
+  "资料更新必须递增版本");
+assert.equal(state.projectKnowledgeHistory.some(x => x.knowledgeId === privateKnowledge.id),
+  true, "资料更新和发布必须保留历史版本");
+assert.throws(() => saveProjectKnowledge(state, {
+  id: privateKnowledge.id, projectId: "project-default", title: "跨项目覆盖", content: "不允许"
+}), /资料不存在或不属于当前项目/);
 
 removeAccountBindings(state, "a2");
 assert.equal(state.accounts.some(a => a.id === "a2"), false);
