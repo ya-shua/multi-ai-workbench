@@ -885,6 +885,110 @@ function renderProjects() {
       });
     }
     body.appendChild(panel);
+
+    const knowledgePanel = document.createElement("div");
+    knowledgePanel.className = "v2-card";
+    knowledgePanel.innerHTML = `
+      <h3>项目资料库与团队记忆</h3>
+      <p class="hint">小组资料默认仅本组可见；项目共享资料会进入项目总群可读取范围。组间共享必须由组长/负责人正式发布。每次修改都会保留历史版本。</p>
+      <form id="project-knowledge-form" class="v2-grid">
+        <label>资料所属范围
+          <select name="scope" class="v2-input">
+            <option value="project">项目共享</option>
+            ${groups.map(g => `<option value="group" data-group="${esc(g.id)}">${esc(g.name)}（仅本组）</option>`).join("")}
+          </select>
+        </label>
+        <label>所属小组（仅内部资料使用）
+          <select name="groupId" class="v2-input">${groups.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}</select>
+        </label>
+        <label>资料标题<input name="title" class="v2-input" required placeholder="例如：产品定位与技术约束"></label>
+        <label>资料类型<select name="kind" class="v2-input"><option>事实</option><option>结论</option><option>决策</option><option>偏好</option><option>技术方案</option><option>任务交接</option></select></label>
+        <label>可信度<select name="confidence" class="v2-input"><option>已验证</option><option>待验证</option><option>有争议</option><option>推测</option><option>建议</option></select></label>
+        <label>验证状态<select name="verification" class="v2-input"><option>已验证</option><option>待验证</option><option>有争议</option></select></label>
+        <label>来源<input name="source" class="v2-input" placeholder="例如：任务 #12、会议记录"></label>
+        <label>关联任务<input name="relatedTaskId" class="v2-input" placeholder="可留空"></label>
+        <label style="grid-column:1/-1">内容<textarea name="content" class="v2-input" rows="4" required placeholder="记录事实、结论、约束或交接内容"></textarea></label>
+        <button class="primary" type="submit" ${!groups.length ? "disabled" : ""}>保存资料</button>
+      </form>
+      <div class="v2-row"><label>查看资料
+        <select id="project-knowledge-view" class="v2-input">
+          <option value="">项目共享资料</option>
+          ${groups.map(g => `<option value="${esc(g.id)}">${esc(g.name)}（含项目共享）</option>`).join("")}
+        </select>
+      </label></div>
+      <div id="project-knowledge-list"></div>
+    `;
+    body.appendChild(knowledgePanel);
+    const knowledgeForm = knowledgePanel.querySelector("#project-knowledge-form");
+    const scopeSelect = knowledgeForm.querySelector('[name="scope"]');
+    const groupSelect = knowledgeForm.querySelector('[name="groupId"]');
+    scopeSelect.onchange = () => { groupSelect.disabled = scopeSelect.value === "project"; };
+    groupSelect.disabled = scopeSelect.value === "project";
+    const knowledgeView = knowledgePanel.querySelector("#project-knowledge-view");
+    const renderKnowledgeList = () => {
+      const selectedGroupId = knowledgeView.value || null;
+      const items = window.WorkbenchDomain.getProjectKnowledge(state, selectedId, selectedGroupId);
+      const list = knowledgePanel.querySelector("#project-knowledge-list");
+      list.innerHTML = "";
+      if (!items.length) { list.innerHTML = '<p class="hint">当前范围暂无资料。</p>'; return; }
+      items.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "v2-row";
+        const details = document.createElement("div");
+        details.style.flex = "1";
+        const title = document.createElement("strong");
+        title.textContent = item.title + " · v" + item.version;
+        const meta = document.createElement("p");
+        meta.className = "hint";
+        meta.textContent = [item.kind, item.access === "project" ? "项目共享" : "小组内部", item.confidence, item.verification, item.source].filter(Boolean).join(" · ");
+        const content = document.createElement("p");
+        content.textContent = item.content;
+        details.append(title, meta, content);
+        card.appendChild(details);
+        if (item.access === "group") {
+          const publishers = (workspace.members || []).filter(m => m.groupId === item.groupId &&
+            /(组长|负责人|项目经理|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || ""));
+          const publisherSelect = document.createElement("select");
+          publishers.forEach(m => {
+            const option = document.createElement("option"); option.value = m.id;
+            const account = (state.accounts || []).find(a => a.id === m.accountId);
+            option.textContent = (account?.nickname || m.accountId) + " · " + (roles.find(r => r.id === m.roleId)?.name || "");
+            publisherSelect.appendChild(option);
+          });
+          const publishButton = document.createElement("button");
+          publishButton.type = "button"; publishButton.textContent = "发布到项目共享";
+          publishButton.disabled = !publishers.length;
+          publishButton.onclick = () => {
+            try {
+              window.WorkbenchDomain.publishProjectKnowledge(state, item.id, publisherSelect.value);
+              saveState(); renderProjects(); notify("资料已发布到项目共享区。");
+            } catch (error) { notify("发布失败：" + error.message); }
+          };
+          card.append(publisherSelect, publishButton);
+        }
+        list.appendChild(card);
+      });
+    };
+    knowledgeView.onchange = renderKnowledgeList;
+    renderKnowledgeList();
+    knowledgeForm.onsubmit = event => {
+      event.preventDefault();
+      try {
+        const data = new FormData(knowledgeForm);
+        const access = data.get("scope") === "project" ? "project" : "group";
+        window.WorkbenchDomain.saveProjectKnowledge(state, {
+          projectId: selectedId,
+          groupId: access === "group" ? data.get("groupId") : null,
+          access, title: data.get("title"), content: data.get("content"),
+          kind: data.get("kind"), confidence: data.get("confidence"),
+          verification: data.get("verification"), source: data.get("source"),
+          relatedTaskId: data.get("relatedTaskId"),
+        });
+        saveState(); knowledgeForm.reset(); scopeSelect.dispatchEvent(new Event("change"));
+        renderKnowledgeList(); notify("项目资料已保存并记录版本。");
+      } catch (error) { notify("保存失败：" + error.message); }
+    };
+
     panel.querySelectorAll("[data-artifact-submit]").forEach((button) => button.onclick = () => {
       const select = panel.querySelector('[data-artifact-submitter="' + button.dataset.artifactSubmit + '"]');
       if (!select?.value) { notify("需要先在该小组设置组长/负责人职位成员。"); return; }
