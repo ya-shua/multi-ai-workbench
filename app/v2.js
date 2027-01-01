@@ -611,10 +611,10 @@ function renderMore() {
   ["view-org","view-archive","view-settings"].forEach((id) => { const el = document.getElementById(id); if (el && park) { el.hidden = true; park.appendChild(el); } });
   const META = { board:["看板","任务待办到完成，评审打分在这里。"], ledger:["账本","用户手动录入的额度领取与消耗记录。"],
     files:["文件","AI 产出存这里，带版本可导出。"], memory:["记忆","每组的偏好与历史结论，派活自动带上。"],
-    adapters:["插件","每个平台一个适配器，失效会提醒更新。"], notify:["通知","任务完成、额度告急、登录过期都在这里。"],
+    adapters:["适配器","网页平台专用适配器尚未接入，暂不支持自动签到或网页派活。"], notify:["通知","任务完成、额度告急、登录过期都在这里。"],
     fav:["收藏","好用的派活话术存这里，一键再发。"], org:["组织","头—组—子组，改名、加子组、设组长。"],
     archive:["档案","任务单、监工汇报与留痕记录。"], tutorial:["教程","注册与 API 申请步骤参考；免费政策以官网为准。"],
-    settings:["设置","代理、提醒、偏好与数据备份。"] };
+    settings:["设置","偏好、隐私与数据备份；代理转发尚未接入。"] };
   const [mt, ms] = META[moreTab] || ["更多",""];
   $2("#more-view").innerHTML = `
     ${pageHead(mt, ms)}
