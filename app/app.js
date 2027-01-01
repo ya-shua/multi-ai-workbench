@@ -642,7 +642,7 @@ async function speak(acc, channel, promptText, options = {}) {
   say(channel, "", displayName(acc) + " 正在调用 " + modelLabel + "…", { sys: true });
   try {
     const r = await window.WorkbenchAPI.callChat(requestAccount, [
-      { role: "system", content: "你是多AI智能工作台里的一名成员，昵称" + acc.nickname + "，角色" + acc.role + "。用中文发言，内容要能直接交付，不要客套。" + (modelSystemNote ? "\\n" + modelSystemNote : "") },
+      { role: "system", content: "你是多AI智能工作台里的一名成员，昵称" + acc.nickname + "，角色" + acc.role + "。用中文发言，内容要能直接交付，不要客套。" + (modelSystemNote ? "\n" + modelSystemNote : "") },
       { role: "user", content: promptText },
     ]);
     acc.usage ||= { calls: 0, prompt: 0, completion: 0, total: 0 };
