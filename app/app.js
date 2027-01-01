@@ -594,10 +594,13 @@ async function runTask(task) {
     const groupIds = (g) => { const ids = [g.leaderId, ...(g.memberIds || [])];
       walkOrg(g, (n, p, d) => { if (d > 0) ids.push(n.leaderId, ...(n.memberIds || [])); });
       return [...new Set(ids.filter(Boolean))]; };
-    const workGroups = groups.filter((g) => !/评审/.test(g.name) && groupIds(g).some((id) => usable(byId(id))));
-    const reviewGroups = groups.filter((g) => /评审/.test(g.name) && groupIds(g).some((id) => usable(byId(id))));
+    // 只要组织里已经配置了岗位，就逐组验收；不能把没配置/停用的组静默跳过。
+    const workGroups = groups.filter((g) => !/评审/.test(g.name) && groupIds(g).length > 0);
+    const reviewGroups = groups.filter((g) => /评审/.test(g.name));
+    const hasAssignedGroups = workGroups.length > 0 || reviewGroups.length > 0;
     const results = [], hung = [];
-    if (workGroups.length) {
+    if (hasAssignedGroups) {
+      if (!workGroups.length) hung.push("没有配置执行组");
       say("all", headName, `收到。按组织分工：${workGroups.map((g) => g.name).join("、")}${reviewGroups.length ? "，评审组复核" : ""}，最后我汇总。`);
       const authors = new Set();
       for (const g of workGroups) {
@@ -610,9 +613,10 @@ async function runTask(task) {
         else hung.push(g.name);
       }
       for (const g of reviewGroups) {
+        if (!results.length) { hung.push(g.name + "（没有可评审的成果）"); continue; }
         const cand = groupIds(g).filter((id) => !authors.has(id));
         const reviewer = pickWorker(cand.length ? cand : groupIds(g), g.id, "评审活");
-        if (!reviewer || authors.has(reviewer.id)) { hung.push(g.name + "（无评审人）"); continue; }
+        if (!reviewer || authors.has(reviewer.id)) { hung.push(g.name + "（无可用评审人）"); continue; }
         const text = await speak(reviewer, g.id,
           `任务：「${task}」。各组成果如下，挑毛病、提具体修改意见：\n${results.join("\n\n").slice(0, 6000)}`);
         if (text) results.push(`【评审 · ${reviewer.nickname}】\n${text}`);
