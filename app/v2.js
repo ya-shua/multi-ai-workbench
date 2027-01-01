@@ -499,10 +499,10 @@ function renderTemplates() {
     <div class="v2-grid">${TEMPLATES.map((t) => tplCardHtml(t, false)).join("")}</div>
     ${ap ? `${sectionTitle(`当前模板：${esc(ap.name)}（${TPL_TYPES[ap.type] || (ap.region === "cn" ? "国内版" : "国外版 · 中外混搭")}）`, "每个位置可换账号")}
     <div class="v2-card">${ap.positions.map((p, i) => `
-      <div class="kv"><span>${esc(p.path || p.group)} · ${esc(p.platform || "空缺")} ${esc(p.model || "")} · ${esc(p.job)}${p.leader ? " · 组长" : ""}${p.substitute ? "（顶替）" : ""}</span>
+      <div class="kv"><span>${esc(p.path || p.group)} · ${esc(p.platform || "空缺")} · 推荐型号 ${esc(p.model || "未指定")} · ${esc(p.job)}${p.leader ? " · 组长" : ""}${p.substitute ? "（顶替）" : ""}</span>
       <select class="v2-input" data-pos="${i}">
         <option value="">（空缺）</option>
-        ${state.accounts.map((a) => `<option value="${a.id}" ${a.id === p.accountId ? "selected" : ""}>${esc(displayName(a))} ${a.quotaPercent == null ? "用量未获取" : a.quotaPercent + "%（手动）"}</option>`).join("")}
+        ${state.accounts.map((a) => `<option value="${a.id}" ${a.id === p.accountId ? "selected" : ""}>${esc(displayName(a))} · ${esc(a.model || "模型未配置")} · ${a.quotaPercent == null ? "用量未获取" : a.quotaPercent + "%（手动）"}</option>`).join("")}
       </select></div>`).join("") || "<p>空白模板，无位置。</p>"}
       <div class="v2-row"><button id="btn-tpl-export-cur">导出当前模板分享码</button></div></div>` : ""}`;
   const view = $2("#templates-view");
