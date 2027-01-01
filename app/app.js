@@ -673,7 +673,7 @@ function renderPoolSummary() {
        <div><b>${esc(a.nickname)}</b><span class="badge">${esc(a.code)}</span>
        <span class="badge">${esc(a.role)}</span><span class="badge ${a.disabled ? "bad" : a.quotaPercent == null ? "warn" : a.quotaPercent <= 0 ? "bad" : a.quotaPercent < quotaThreshold() ? "bad" : a.quotaPercent < 50 ? "warn" : "ok"}">${statusText(a)}</span>
        ${hasKey(a) ? `<span class="badge ok">真实API</span>` : ""}</div>
-     </div>`).join("") || `<p class="hint">号池为空。点上方按钮添加第一个 AI 账号，国内免费 API 注册填 key 就能用。</p>`;
+     </div>`).join("") || `<p class="hint">号池为空。添加一个真实 API Key 账号，或配置本机 Ollama；免费额度以服务商当前政策为准。</p>`;
   box.querySelectorAll(".pool-sum-row").forEach((row) => {
     row.onclick = () => { renderPool(); $("#pool-dialog").showModal(); };
   });
@@ -687,7 +687,7 @@ function renderPool() {
   $("#pool-list").innerHTML = Object.entries(groups).map(([platform, accs]) =>
     `<div class="pool-group"><h4>${esc(platform)}（${accs.length} 个号）</h4>` +
     accs.map((a) => {
-      const qCls = a.disabled || a.quotaPercent <= 0 ? "bad" : a.quotaPercent < quotaThreshold() ? "bad" : a.quotaPercent < 50 ? "warn" : "ok";
+      const qCls = a.disabled ? "bad" : a.quotaPercent == null ? "warn" : a.quotaPercent <= 0 || a.quotaPercent < quotaThreshold() ? "bad" : a.quotaPercent < 50 ? "warn" : "ok";
       return `<div class="pool-row${usable(a) ? "" : " grey"}" data-id="${a.id}">
         <div class="pool-main"><span class="pool-avatar">${avatarHtml(a)}</span><b>${esc(a.nickname)}</b> <span class="badge">${esc(a.code)}</span>
         <span class="badge">${esc(a.role)}</span><span class="badge ${qCls}">${statusText(a)}</span>
@@ -726,12 +726,12 @@ function renderPool() {
       if (apiBase === null) return;
       const model = prompt("模型名（如 deepseek-chat）", acc.model);
       if (model === null) return;
-      const apiKey = prompt(`API Key（只存本地，当前 ${window.WorkbenchAPI.maskKey(acc.apiKey)}；留空=不改，填 - =清除）`, "");
+      const apiKey = prompt(`API Key（保存在本机浏览器存储，当前未加密；当前 ${window.WorkbenchAPI.maskKey(acc.apiKey)}；留空=不改，填 - =清除）`, "");
       if (apiKey === null) return;
       const proxy = prompt("代理地址（可选，自备，如 http://127.0.0.1:7890）", acc.proxy);
       if (proxy === null) return;
       Object.assign(acc, { apiBase: apiBase.trim(), model: model.trim(),
-        apiKey: apiKey.trim() === "" ? acc.apiKey : apiKey.trim() === "-" ? "" : apiKey.trim(), proxy: proxy.trim(),
+        apiKey: apiKey.trim() === "" ? acc.apiKey : apiKey.trim() === "-" ? "" : apiKey.trim(), proxy,
         mode: /localhost|127\.0\.0\.1/.test(apiBase) ? "local" : "key" });
       saveState(); renderPool(); refreshAll();
     };
