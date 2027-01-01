@@ -642,6 +642,28 @@ function renderModelCatalog() {
       ${!accounts.length ? '<p class="hint">还没有账号。先到“账号与用量”添加账号。</p>' : ""}
       ${!models.length ? '<p class="hint">还没有模型档案。请先添加一个精确型号。</p>' : ""}
     </div>
+    <div class="v2-card">
+      <h3>设置项目成员实际使用的模型</h3>
+      <p class="hint">这里选择的型号会用于该成员所在小组的任务调用。只显示已关联到该账号且接入入口已登记的型号；没有选择时才使用账号原来的默认模型。</p>
+      ${(state.projectMembers || []).map(member => {
+        const account = accounts.find(a => a.id === member.accountId);
+        const group = (state.groups || []).find(g => g.id === member.groupId);
+        const role = (state.roles || []).find(r => r.id === member.roleId);
+        if (!account) return "";
+        const linkedModels = models.filter(m =>
+          (account.modelVersionIds || []).includes(m.id) &&
+          (state.accessRoutes || []).some(r => r.accountId === account.id &&
+            (account.accessRouteIds || []).includes(r.id) && (r.modelVersionIds || []).includes(m.id)));
+        return `<div class="v2-row" style="margin:8px 0">
+          <span style="min-width:180px">${esc(group?.name || "小组")} · ${esc(account.nickname || account.code || account.id)} · ${esc(role?.name || "成员")}</span>
+          <select data-member-model="${esc(member.id)}">
+            <option value="">使用账号默认模型</option>
+            ${linkedModels.map(m => `<option value="${esc(m.id)}" ${member.modelVersionId === m.id ? "selected" : ""}>${esc(m.vendor || "未知")} / ${esc(m.modelId)} / ${esc(m.version || "unknown")}</option>`).join("")}
+          </select>
+          <button data-member-model-save="${esc(member.id)}" ${linkedModels.length ? "" : "disabled"}>保存成员模型</button>
+        </div>`;
+      }).join("") || '<p class="hint">目前还没有已迁移的项目成员。先在组织里添加账号成员。</p>'}
+    </div>
     <div class="v2-grid">
       ${models.map(m => {
         const linked = accounts.filter(a => (a.modelVersionIds || []).includes(m.id));
@@ -697,6 +719,22 @@ function renderModelCatalog() {
     }
     saveState(); renderModelCatalog(); notify("模型档案已保存；能力标签绑定在这个型号/版本上。");
   };
+  body.querySelectorAll("[data-member-model-save]").forEach(button => button.onclick = () => {
+    const memberId = button.dataset.memberModelSave;
+    const select = body.querySelector(`[data-member-model="${memberId}"]`);
+    if (!select) return;
+    try {
+      const member = (state.projectMembers || []).find(m => m.id === memberId);
+      if (!member) throw new Error("项目成员不存在");
+      if (!select.value) {
+        member.modelVersionId = null;
+        saveState(); renderModelCatalog(); notify("已恢复使用账号默认模型。");
+        return;
+      }
+      window.WorkbenchDomain.setProjectMemberModel(state, memberId, select.value);
+      saveState(); renderModelCatalog(); notify("项目成员模型已保存，后续派活将调用这个具体型号。");
+    } catch (error) { notify("保存失败：" + error.message); }
+  });
   body.querySelectorAll("[data-model-save]").forEach(button => button.onclick = () => {
     const model = state.modelVersions.find(m => m.id === button.dataset.modelSave);
     const input = body.querySelector(`[data-model-tags="${button.dataset.modelSave}"]`);
