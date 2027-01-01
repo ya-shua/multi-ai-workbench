@@ -44,6 +44,8 @@ linkModelToAccount(state, "a1", {
   displayName: "DeepSeek V4"
 });
 assert.equal(state.modelVersions.filter(m => m.modelId === "deepseek-v4" && m.vendor === "DeepSeek").length, 1);
+assert.equal(state.accounts.find(a => a.id === "a1").modelVersionIds.length, 1,
+  "用户确认底层型号后，应解除旧的未知型号绑定");
 assert.equal(state.modelVersions.length, 3, "未确认厂商的旧档案、已确认型号和另一个型号应分别保留");
 
 removeAccountBindings(state, "a2");
