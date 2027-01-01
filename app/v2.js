@@ -347,7 +347,7 @@ async function browserStage(a, phase, extra) {
   stage.innerHTML = `<div class="browser-win ${phase}">
     <div class="browser-bar"><i></i><i></i><i></i><span>${esc(a.platform)} · ${esc(displayName(a))}（独立资料夹）</span></div>
     <div class="browser-body"><div class="browser-avatar avatar-wrap">${avatarHtml(a)}</div>
-      <b>${esc(displayName(a))}</b><span class="hint">当前额度 ${a.quotaPercent}%</span>
+      <b>${esc(displayName(a))}</b><span class="hint">当前额度 ${a.quotaPercent == null ? "未获取" : a.quotaPercent + "%（本地手动记录）"}</span>
       <button class="browser-signin-btn ${phase === "click" ? "clicking" : ""}" tabindex="-1">${phase === "done" ? esc(extra) : "签到领额度"}</button>
       <span class="hint">${btnText}</span></div></div>`;
   await wait(phase === "click" ? 500 : 350);
@@ -443,7 +443,8 @@ function renderSchedule() {
 let phoneSwitchedOut = false;
 function renderPhoneApp() {
   const accs = state.accounts;
-  const avg = accs.length ? Math.round(accs.reduce((t, a) => t + a.quotaPercent, 0) / accs.length) : 0;
+  const knownQuota = accs.filter((a) => a.quotaPercent != null);
+  const avg = knownQuota.length ? Math.round(knownQuota.reduce((t, a) => t + a.quotaPercent, 0) / knownQuota.length) : null;
   const usableCount = accs.filter(usable).length;
   const queue = accs.filter((a) => a.mode === "account" && !a.disabled);
   const s = state.settings;
@@ -748,7 +749,7 @@ function renderTemplates() {
       <div class="kv"><span>${esc(p.path || p.group)} · ${esc(p.platform || "空缺")} ${esc(p.model || "")} · ${esc(p.job)}${p.leader ? " · 组长" : ""}${p.substitute ? "（顶替）" : ""}</span>
       <select class="v2-input" data-pos="${i}">
         <option value="">（空缺）</option>
-        ${state.accounts.map((a) => `<option value="${a.id}" ${a.id === p.accountId ? "selected" : ""}>${esc(displayName(a))} ${a.quotaPercent}%</option>`).join("")}
+        ${state.accounts.map((a) => `<option value="${a.id}" ${a.id === p.accountId ? "selected" : ""}>${esc(displayName(a))} ${a.quotaPercent == null ? "用量未获取" : a.quotaPercent + "%（手动）"}</option>`).join("")}
       </select></div>`).join("") || "<p>空白模板，无位置。</p>"}
       <div class="v2-row"><button id="btn-tpl-export-cur">导出当前模板分享码</button></div></div>` : ""}`;
   const view = $2("#templates-view");
