@@ -81,6 +81,13 @@ ok("项目页面提供资料录入、分组查看和发布入口",
   v2Source.includes("历史版本") &&
   v2Source.includes("编辑并存新版本"));
 
+ok("小组 AI 调用只注入项目共享与本组资料",
+  appSource.includes("const groupKnowledge = window.WorkbenchDomain.getProjectKnowledge(state, channel.projectId, channel.groupId)") &&
+  appSource.includes("本组可访问资料（项目共享资料 + 本组内部资料；不含其他小组资料）"));
+ok("项目总群 AI 只注入项目级正式共享资料",
+  appSource.includes("const projectKnowledge = window.WorkbenchDomain.getProjectKnowledge(state, channel.projectId, null)") &&
+  appSource.includes("不得读取任何小组内部资料"));
+
 // 6 gitignore
 const gi=read(".gitignore");
 ok(".gitignore 排除预览/zip/env/key", gi.includes("预览.html")&&gi.includes("*.zip")&&gi.includes("*.env")&&gi.includes("*.key"));
