@@ -352,7 +352,10 @@
         id: uniqueStableId("knowledge-revision", existing.id + "::" + existing.version + "::" + now, state.projectKnowledgeHistory),
         knowledgeId: existing.id, projectId, version: existing.version,
         title: existing.title, content: existing.content, access: existing.access,
-        groupId: existing.groupId || null, savedAt: now,
+        groupId: existing.groupId || null, kind: existing.kind || "资料",
+        source: existing.source || "用户录入", confidence: existing.confidence || "待验证",
+        verification: existing.verification || "待验证", relatedTaskId: existing.relatedTaskId || null,
+        savedAt: now,
       });
     }
     Object.assign(record, {
@@ -398,7 +401,10 @@
       id: uniqueStableId("knowledge-revision", item.id + "::" + item.version + "::publish::" + Date.now(), state.projectKnowledgeHistory),
       knowledgeId: item.id, projectId: item.projectId, version: item.version,
       title: item.title, content: item.content, access: item.access,
-      groupId: item.groupId, savedAt: new Date().toISOString(),
+      groupId: item.groupId, kind: item.kind || "资料",
+      source: item.source || "用户录入", confidence: item.confidence || "待验证",
+      verification: item.verification || "待验证", relatedTaskId: item.relatedTaskId || null,
+      savedAt: new Date().toISOString(),
     });
     item.access = "project";
     item.publishedBy = member.id;
