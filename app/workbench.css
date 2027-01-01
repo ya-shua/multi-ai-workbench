@@ -54,3 +54,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   #composer{padding:10px 12px}
   .msg-row{max-width:94%}
 }
+
+
+/* 本地数据保存状态 */
+#storage-status[data-state="ok"] { color: var(--success, #16834a); }
+#storage-status[data-state="error"] { color: var(--danger, #c0392b); font-weight: 700; }
