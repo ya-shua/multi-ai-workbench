@@ -14,16 +14,16 @@ function defaults() {
   return {
     settings: { followProxy: true, proxyDetected: false, proxyAddr: "http://127.0.0.1:7890",
       privacy: false, lang: "zh", safety: "balanced", offline: false, lastExport: 0, launches: 0, quotaAlertThreshold: 20,
-      signinMethod: "browser", phoneReminderEnabled: true, phoneReminderTime: "08:30",
+      signinMethod: "browser", phoneReminderEnabled: false, phoneReminderTime: "08:30",
       updateSourceUrl: "https://raw.githubusercontent.com/ya-shua/multi-ai-workbench/main/version.json",
       autoCheckUpdate: true, lastUpdateCheck: 0, dismissedUpdateVersion: "" },
     guide: { done: false, step: 0, firstTask: false },
-    schedule: { signinEnabled: true, signinTime: "08:30", dispatchEnabled: false,
+    schedule: { signinEnabled: false, signinTime: "08:30", dispatchEnabled: false,
       dispatchTime: "09:00", dispatchText: "整理今天的热点选题，监工汇总汇报", log: [], signedDays: {},
       makeupEnabled: true, lastAutoSigninDate: "", lastAutoDispatchDate: "", lastReminderDate: "" },
     tutorialDone: {}, favorites: [], board: [], quotaLedger: [], ledgerLog: [], notifications: [], files: [],
     memory: {}, adapters: null, offlineQueue: [], appliedTemplate: null, customTemplates: [], phonePaired: false, quotaAlerted: {},
-    devices: { pcOnline: true, phoneOnline: true, lockOwner: null, lockAt: 0 },
+    devices: { pcOnline: true, phoneOnline: false, lockOwner: null, lockAt: 0 },
     signinHistory: null, signinQueue: [],
   };
 }
@@ -43,7 +43,7 @@ if (!Array.isArray(state.signinHistory)) {
 }
 for (const a of state.accounts) {
   a.mode ||= a.apiKey ? "key" : (a.platform.includes("Ollama") ? "local" : "account");
-  a.loginStatus ||= a.mode === "key" ? "Key已配置" : a.mode === "local" ? "本地就绪" : "已登录";
+  a.loginStatus ||= a.mode === "key" ? "Key已配置" : a.mode === "local" ? "本地待测试" : "未验证登录";
   a.modelName ||= ""; a.risk ||= ""; a.avatarId ||= ""; a.avatarCustom ||= ""; delete a.health;
 }
 // 清除旧版本已知的演示内容。此前签到/额度到账完全由前端模拟，不能继续冒充真实历史。
@@ -52,6 +52,10 @@ if (!state.realDataCleanupV1) {
   state.schedule.signedDays = {};
   state.schedule.log = [];
   state.schedule.lastAutoSigninDate = "";
+  state.schedule.signinEnabled = false;
+  state.settings.phoneReminderEnabled = false;
+  state.phonePaired = false;
+  state.devices.phoneOnline = false;
   state.quotaLedger = [];
   state.board = (state.board || []).filter((item) => !["b1", "b2", "b3", "b4"].includes(item.id));
   state.files = (state.files || []).filter((item) => !["f1", "f2"].includes(item.id));
@@ -86,7 +90,7 @@ const pageHead = (title, sub, actions = "") => `<header class="page-head">
   ${actions ? `<div class="page-actions">${actions}</div>` : ""}</header>`;
 const sectionTitle = (t, note = "") => `<div class="section-title"><h2>${t}</h2>${note ? `<span>${note}</span>` : ""}</div>`;
 
-const switchHtml = (id, on) => `<label class="switch"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><i></i></label>`;
+const switchHtml = (id, on, disabled = false) => `<label class="switch"><input type="checkbox" id="${id}" ${on ? "checked" : ""} ${disabled ? "disabled" : ""}><i></i></label>`;
 
 // ---------- 数据：模板 / 天梯 / 教程 / 适配器 ----------
 const TEMPLATES = [
@@ -262,14 +266,10 @@ function weeklyReportHtml() {
       <span>+${d.add}</span><div class="chart-bar" style="height:${Math.max(4, d.add / max * 58)}px;width:55%"></div><span>周${d.label}</span></div>`).join("")}</div>`;
 }
 function devicesHtml() {
-  const d = state.devices;
-  const lock = signinRun && signinRun.active ? signinRun.device : d.lockOwner;
   return `<div class="device-row">
-    <div class="device-card ${d.pcOnline ? "on" : ""}"><b>🖥 电脑端</b><span>${d.pcOnline ? "在线" : "离线（关机/未开）"}</span>
-      <button data-device-toggle="pcOnline">${d.pcOnline ? "模拟关机" : "模拟开机"}</button></div>
-    <div class="device-card ${d.phoneOnline ? "on" : ""}"><b>📱 手机端</b><span>${d.phoneOnline ? "在线" : "离线"}</span>
-      <button data-device-toggle="phoneOnline">${d.phoneOnline ? "模拟离线" : "模拟上线"}</button></div>
-    <div class="device-card lock"><b>签到锁</b><span>${lock ? deviceLabel(lock) + " 正在执行，另一端自动跳过防重复" : "空闲，谁先触发谁签"}</span></div>
+    <div class="device-card"><b>🖥 电脑端</b><span>当前应用运行中</span></div>
+    <div class="device-card"><b>📱 手机端</b><span>未配对 · 手机远程联动尚未接入</span></div>
+    <div class="device-card"><b>签到</b><span>未接入真实平台适配器，当前不可用</span></div>
   </div>`;
 }
 function bindSigninOps(root) {
@@ -377,27 +377,27 @@ function renderSchedule() {
   const s = state.schedule;
   const method = state.settings.signinMethod || "browser";
   $2("#schedule-view").innerHTML = `
-    ${pageHead("定时", "自动签到静默进行，全部完成只弹一个小提示；进度与记录都在本页。", `<button class="primary" id="btn-signin-now">一键签到</button>`)}
-    ${sectionTitle("自动签到", "错峰乱序 · 双端签到锁防重复")}
+    ${pageHead("定时", "定时派活可以使用；真实平台签到尚未接入，因此不会生成签到任务或虚假记录。", `<button class="primary" id="btn-signin-now" disabled>签到暂不可用</button>`)}
+    ${sectionTitle("自动签到", "暂未接入真实平台接口")}
     <div class="v2-grid">
       <div class="v2-card"><h3>每日自动签到</h3>
-        <div class="kv"><span>自动签到</span>${switchHtml("sw-signin", s.signinEnabled)}</div>
-        <div class="kv"><span>签到时间</span><input type="time" id="signin-time" class="v2-input" value="${s.signinTime}"></div>
-        <div class="kv"><span>错过自动补签</span>${switchHtml("sw-makeup", s.makeupEnabled)}</div>
-        <div class="countdown" id="signin-countdown">计算下次签到…</div>
+        <div class="kv"><span>自动签到</span>${switchHtml("sw-signin", false, true)}</div>
+        <div class="kv"><span>签到时间</span><input type="time" id="signin-time" class="v2-input" value="${s.signinTime}" disabled></div>
+        <div class="kv"><span>错过自动补签</span>${switchHtml("sw-makeup", false, true)}</div>
+        <div class="countdown" id="signin-countdown">真实签到适配器尚未接入，不会自动执行。</div>
         <div class="signin-progress-slot"></div>
-        <div class="v2-row"><button class="btn-text" id="btn-signin-test">设为 1 分钟后测试</button>
-        <button class="btn-text" id="btn-goto-phone">去手机端签到</button></div>
-        <p class="hint">预览版页面开着真定时；桌面版托盘常驻，电脑关机手机接管。</p></div>
+        <div class="v2-row"><button class="btn-text" id="btn-signin-test" disabled>签到测试暂不可用</button>
+        <button class="btn-text" id="btn-goto-phone">查看手机联动状态</button></div>
+        <p class="hint">自动签到、补签和托盘签到均未实现；不会模拟浏览器点击或增加额度。</p></div>
       <div class="v2-card"><h3>签到方式</h3>
-        <label class="method-card ${method === "browser" ? "sel" : ""}"><input type="radio" name="signin-method" value="browser" ${method === "browser" ? "checked" : ""}>
-          <span><b>内置浏览器模拟点击（推荐）</b><br><small>逐个打开账号窗口像真人点签到，风控风险低，慢一点。</small></span></label>
-        <label class="method-card ${method === "request" ? "sel" : ""}"><input type="radio" name="signin-method" value="request" ${method === "request" ? "checked" : ""}>
-          <span><b>请求签到</b><br><small>直接发请求，快、省资源，风控风险更高。</small></span></label>
+        <label class="method-card ${method === "browser" ? "sel" : ""}"><input type="radio" name="signin-method" value="browser" disabled ${method === "browser" ? "checked" : ""}>
+          <span><b>内置浏览器签到（未接入）</b><br><small>目前没有平台专用适配器。</small></span></label>
+        <label class="method-card ${method === "request" ? "sel" : ""}"><input type="radio" name="signin-method" value="request" disabled ${method === "request" ? "checked" : ""}>
+          <span><b>请求签到（未接入）</b><br><small>未实现，不会发送伪造请求。</small></span></label>
         <div class="kv"><span>安全档位</span><span>${SAFETY[state.settings.safety].label}（设置里调）</span></div>
-        <div id="browser-stage"><p class="hint">模拟点击时，这里逐个演示打开窗口 → 点击签到 → 关闭。</p></div></div>
+        <div id="browser-stage"><p class="hint">暂无真实签到执行器。</p></div></div>
       <div class="v2-card"><h3>双端在线与签到锁</h3><div class="devices-slot"></div>
-        <p class="hint">谁先触发谁签，另一端自动跳过；新登录账号自动加入签到队列。</p></div>
+        <p class="hint">手机配对与双端接管尚未实现。</p></div>
       <div class="v2-card"><h3>定时派活</h3>
         <div class="kv"><span>开关</span>${switchHtml("sw-dispatch", s.dispatchEnabled)}</div>
         <div class="kv"><span>时间</span><input type="time" id="dispatch-time" class="v2-input" value="${s.dispatchTime}"></div>
@@ -419,10 +419,11 @@ function renderSchedule() {
   });
   $2("#btn-signin-now").onclick = () => runSignin(true, { device: "pc" });
   $2("#btn-goto-phone").onclick = () => gotoView("phone");
-  $2("#sw-signin").onchange = (e) => { s.signinEnabled = e.target.checked; saveState(); updateCountdown(); notify("每日自动签到已" + (s.signinEnabled ? "开启，到点自动执行" : "关闭")); };
+  $2("#sw-signin").onchange = () => { s.signinEnabled = false; saveState(); notify("真实平台签到尚未接入，暂不能开启。"); };
   $2("#signin-time").onchange = (e) => { s.signinTime = e.target.value; if (s.lastAutoSigninDate === todayStr() && !s.signedDays[todayStr()]) s.lastAutoSigninDate = ""; saveState(); updateCountdown(); checkTimers(); };
   $2("#sw-makeup").onchange = (e) => { s.makeupEnabled = e.target.checked; saveState(); updateCountdown(); checkTimers(); };
   $2("#btn-signin-test").onclick = () => {
+    notify("真实平台签到尚未接入，测试不会执行。"); return;
     const t = new Date(Date.now() + 60000);
     s.signinTime = `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
     s.signinEnabled = true; s.signedDays[todayStr()] = false; s.lastAutoSigninDate = "";
@@ -442,86 +443,14 @@ function renderSchedule() {
 // ---------- 手机端：一键签到 / 进度 / 通知栏 / 提醒 / 派活 ----------
 let phoneSwitchedOut = false;
 function renderPhoneApp() {
-  const accs = state.accounts;
-  const knownQuota = accs.filter((a) => a.quotaPercent != null);
-  const avg = knownQuota.length ? Math.round(knownQuota.reduce((t, a) => t + a.quotaPercent, 0) / knownQuota.length) : null;
-  const usableCount = accs.filter(usable).length;
-  const queue = accs.filter((a) => a.mode === "account" && !a.disabled);
-  const s = state.settings;
   $2("#phone-view").innerHTML = `
-    ${pageHead("手机", "手机远程联动尚未接入；本页仅保留本机预览，不会伪造配对或签到状态。")}
-    <div class="phone-layout">
-      <div class="phone-side">
-        <div class="v2-card"><h3>双端接管</h3><div class="devices-slot"></div></div>
-        <div class="v2-card"><h3>签到失败处理</h3><div class="signin-failures-slot"></div></div>
-      </div>
-      <div class="phone-frame phone-app">
-        <div class="phone-status"><span>${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-          <span>${state.devices.phoneOnline ? "📶 在线" : "✈ 离线"} · 🔋 86%</span></div>
-        ${phoneSwitchedOut ? `
-        <div class="phone-shade">
-          <p class="hint" style="color:#cbd5e1">已切出到桌面（模拟）· 签到在后台继续</p>
-          <div class="shade-notify"><b>多AI智能工作台</b><div id="phone-shade-progress"></div></div>
-          <button class="primary" id="phone-switch-in" style="width:100%">点通知切回 App</button>
-        </div>` : `
-        <div class="phone-head">多AI智能工作台 · 手机端</div>
-        <div class="phone-body phone-app-body">
-          <div class="phone-quota">
-            <div><b>${avg == null ? "—" : avg + "%"}</b><span>手动记录均值</span></div>
-            <div><b>${usableCount}/${accs.length}</b><span>可用账号</span></div>
-            <div><b>${queue.length}</b><span>签到队列</span></div>
-          </div>
-          <button class="primary phone-signin-btn" id="phone-signin">一键签到领额度</button>
-          <div class="signin-progress-slot"></div>
-          <div class="v2-row" style="justify-content:center">
-            <button id="phone-switch-out">模拟切出看通知栏</button>
-            <button id="phone-pair2">${state.phonePaired ? "已配对 ✓" : "扫码配对电脑"}</button>
-          </div>
-          <div class="phone-card">
-            <div class="kv"><span>每日签到提醒</span>${switchHtml("phone-reminder", s.phoneReminderEnabled)}</div>
-            <div class="kv"><span>提醒时间</span><input type="time" id="phone-reminder-time" class="v2-input" value="${s.phoneReminderTime}"></div>
-            <p class="hint">到点弹通知「今天还没签到」，点通知进 App 一键搞定；已签则不打扰。</p>
-            <button id="phone-remind-test">模拟到点提醒</button>
-          </div>
-          <div class="phone-card">
-            <b>手机派活</b>
-            <div style="display:flex;gap:8px;margin-top:9px"><input id="phone-task" class="v2-input" style="flex:1" placeholder="给监工发任务…">
-            <button class="primary" id="phone-task-send">发送</button></div>
-            <p class="hint">电脑关着也能发，团队在云端干活，汇报推送到手机。</p>
-          </div>
-          <div class="phone-card"><b>最近签到</b>
-            <div class="log-list" style="max-height:150px">${state.signinHistory.slice(0, 8).map((h) =>
-              `${h.date} ${esc(h.name)} ${h.status === "ok" ? "+" + h.add + "% ✓" : h.status === "fail" ? "失败·" + esc(h.reason) : "跳过"}（${deviceLabel(h.device)}）`).join("\n") || "暂无记录"}</div>
-          </div>
-        </div>`}
-      </div>
+    ${pageHead("手机联动", "手机远程配对、手机派活和推送尚未接入。当前没有真实手机连接。")}
+    <div class="v2-card">
+      <h3>尚未开放</h3>
+      <p>本版本不生成配对二维码、不显示虚构在线状态，也不会模拟手机发送任务。</p>
+      <p class="hint">电脑端群聊和定时派活可正常使用；手机联动将在真实本地服务和配对验证完成后开放。</p>
     </div>`;
-  updateSigninUI();
-  const signinBtn = $2("#phone-signin");
-  if (signinBtn) signinBtn.onclick = () => runSignin(true, { device: "phone" });
-  const outBtn = $2("#phone-switch-out");
-  if (outBtn) outBtn.onclick = () => { phoneSwitchedOut = true; renderPhoneApp();
-    notify("已切出（模拟）：通知栏进度条继续更新，签完弹完成通知。"); };
-  const inBtn = $2("#phone-switch-in");
-  if (inBtn) inBtn.onclick = () => { phoneSwitchedOut = false; renderPhoneApp(); };
-  const pairBtn = $2("#phone-pair2");
-  if (pairBtn) pairBtn.onclick = () => { state.phonePaired = true; saveState(); notify("手机配对成功（模拟）。"); renderPhoneApp(); };
-  const rem = $2("#phone-reminder");
-  if (rem) rem.onchange = (e) => { s.phoneReminderEnabled = e.target.checked; saveState();
-    notify("每日签到提醒已" + (s.phoneReminderEnabled ? `开启（${s.phoneReminderTime}）` : "关闭")); };
-  const remTime = $2("#phone-reminder-time");
-  if (remTime) remTime.onchange = (e) => { s.phoneReminderTime = e.target.value; saveState(); };
-  const remTest = $2("#phone-remind-test");
-  if (remTest) remTest.onclick = () => notify(state.schedule.signedDays[todayStr()]
-    ? "提醒检查：今天已签到，不打扰 ✓" : `⏰ 今天还没签到（提醒 ${s.phoneReminderTime}），点手机端一键签到。`);
-  const send = $2("#phone-task-send");
-  if (send) send.onclick = () => {
-    const v = $2("#phone-task").value.trim(); if (!v) return;
-    notify("手机任务已发送，监工开始派活。");
-    gotoView("chat"); submitTask(v);
-  };
 }
-
 // ---------- 工作模板（官方国内外版 + 我的自定义模板） ----------
 // 自定义模板数据：{id,name,desc,type:"cn|global|mixed",custom:true,positions:[
 //   {path:"研发部/前端组",platform,model,job,why,leader,accountId?}]}
@@ -1065,31 +994,12 @@ function drawQr(canvas, seed) {
   }
 }
 function renderPhone() {
-  const code = "WB-" + Math.floor(1000 + Math.random() * 9000);
   $2("#more-body").innerHTML = `
-    <div class="v2-grid">
-      <div class="v2-card" style="text-align:center"><h3>手机遥控 · 局域网配对（模拟）</h3>
-        <div class="qr-box"><canvas id="qr" width="250" height="250"></canvas></div>
-        <p>同一 WiFi 下手机扫码配对，配对码 <b>${code}</b></p>
-        <div class="v2-row" style="justify-content:center">
-          <button class="primary" id="phone-pair">${state.phonePaired ? "已配对 ✓ 重新配对" : "模拟扫码配对"}</button></div>
-        <p class="hint">桌面版由本地服务提供配对页；异地联动走加密中继（见 docs/DESKTOP.md）。</p></div>
-      <div><div class="phone-frame"><div class="phone-head">多AI智能工作台 · 手机端</div>
-        <div class="phone-body" id="phone-body">
-          <div class="bubble">监工：团队在线，${state.accounts.filter(usable).length} 个账号可用。</div>
-          <div class="bubble">总调用 ${state.accounts.reduce((t,a)=>t+(a.usage?.calls||0),0)} 次。</div>
-        </div>
-        <div style="display:flex;gap:8px;padding:12px"><input id="phone-input" class="v2-input" style="flex:1" placeholder="手机发任务…">
-        <button class="primary" id="phone-send">发送</button></div></div></div>
+    <div class="v2-card">
+      <h3>手机远程联动</h3>
+      <p>尚未接入真实配对服务。本页不会生成二维码、配对码或虚构在线状态。</p>
+      <p class="hint">目前请直接在电脑端使用群聊。手机远程功能完成真机验证后再开放。</p>
     </div>`;
-  drawQr($2("#qr"), code + todayStr());
-  $2("#phone-pair").onclick = () => { state.phonePaired = true; saveState(); notify("手机配对成功（模拟），可远程发任务看汇报。"); renderPhone(); };
-  $2("#phone-send").onclick = () => {
-    const v = $2("#phone-input").value.trim(); if (!v) return;
-    if (!state.phonePaired) { alert("先配对。"); return; }
-    $2("#phone-body").insertAdjacentHTML("beforeend", `<div class="bubble" style="align-self:flex-end;background:var(--bubble-me)">${esc(v)}</div>`);
-    setTimeout(() => { gotoView("chat"); submitTask(v); }, 500);
-  };
 }
 function renderNotify() {
   $2("#more-body").innerHTML = `
