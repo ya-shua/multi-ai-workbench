@@ -617,16 +617,32 @@ function say(channel, who, text, opts = {}) {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 成员发言：只走真实 API。失败报真实错误并返回 null，绝不假回复。
-async function speak(acc, channel, promptText) {
+async function speak(acc, channel, promptText, options = {}) {
   if (!acc) return null;
-  if (!window.WorkbenchAPI.isConfigured(acc)) {
-    say(channel, "", `${displayName(acc)} 还没配置好（缺 API 地址/模型/Key，本地 Ollama 缺地址/模型），跳过。去「用量 → 账号管理」补齐。`, { sys: true });
+  let requestAccount = acc;
+  let modelLabel = acc.model || "默认模型";
+  let modelSystemNote = "";
+  if (options.modelVersionId) {
+    const model = (state.modelVersions || []).find((m) => m.id === options.modelVersionId);
+    const linked = (acc.modelVersionIds || []).includes(options.modelVersionId);
+    const route = (state.accessRoutes || []).find((r) => r.accountId === acc.id &&
+      (acc.accessRouteIds || []).includes(r.id) && (r.modelVersionIds || []).includes(options.modelVersionId));
+    if (!model || !linked || !route) {
+      say(channel, "", displayName(acc) + " 未能确认所选模型与账号接入入口的关联，本次不调用默认模型代替。", { sys: true });
+      return null;
+    }
+    requestAccount = { ...acc, apiBase: route.endpoint || acc.apiBase, model: model.modelId };
+    modelLabel = [model.vendor || "未知厂商", model.modelId, model.version || "unknown"].join(" / ");
+    modelSystemNote = "本次必须使用已配置的具体模型：" + modelLabel + "。不得擅自切换其他型号。";
+  }
+  if (!window.WorkbenchAPI.isConfigured(requestAccount)) {
+    say(channel, "", displayName(acc) + " 还没配置好（缺 API 地址/模型/Key，本地 Ollama 缺地址/模型），跳过。去「用量 → 账号管理」补齐。", { sys: true });
     return null;
   }
-  say(channel, "", `${displayName(acc)} 正在调用 ${acc.platform}（${acc.model}）…`, { sys: true });
+  say(channel, "", displayName(acc) + " 正在调用 " + modelLabel + "…", { sys: true });
   try {
-    const r = await window.WorkbenchAPI.callChat(acc, [
-      { role: "system", content: `你是多AI智能工作台里的一名成员，昵称${acc.nickname}，角色${acc.role}。用中文发言，内容要能直接交付，不要客套。` },
+    const r = await window.WorkbenchAPI.callChat(requestAccount, [
+      { role: "system", content: "你是多AI智能工作台里的一名成员，昵称" + acc.nickname + "，角色" + acc.role + "。用中文发言，内容要能直接交付，不要客套。" + (modelSystemNote ? "\\n" + modelSystemNote : "") },
       { role: "user", content: promptText },
     ]);
     acc.usage ||= { calls: 0, prompt: 0, completion: 0, total: 0 };
@@ -639,11 +655,15 @@ async function speak(acc, channel, promptText) {
   } catch (e) {
     acc.lastTest = "✗ " + e.message;
     saveState();
-    say(channel, "", `${displayName(acc)} 调用失败：${e.message}`, { sys: true });
+    say(channel, "", displayName(acc) + " 调用失败：" + e.message, { sys: true });
     return null;
   }
 }
-
+function memberModelVersionId(accountId, groupId) {
+  const member = (state.projectMembers || []).find((m) =>
+    m.accountId === accountId && m.groupId === groupId && m.status !== "disabled");
+  return member?.modelVersionId || null;
+}
 // 派活选人：跳过停用/掉线/没额度/无代理并说明换号；掉线只在用到时提示，不常驻打扰
 function skipReason(a) {
   if (a.disabled) return "已停用";
@@ -742,7 +762,8 @@ async function runTask(task) {
         if (!worker) { hung.push(g.name); continue; }
         authors.add(worker.id);
         const text = await speak(worker, g.id,
-          `任务：「${task}」。你在「${g.name}」，角色${worker.role}。直接给出你负责部分的成果（方案/文案/代码/结论），不要只说计划。`);
+          `任务：「${task}」。你在「${g.name}」，角色${worker.role}。直接给出你负责部分的成果（方案/文案/代码/结论），不要只说计划。`,
+          { modelVersionId: memberModelVersionId(worker.id, g.id) });
         if (text) results.push(`【${g.name} · ${worker.nickname}】\n${text}`);
         else hung.push(g.name);
       }
@@ -752,7 +773,8 @@ async function runTask(task) {
         const reviewer = pickWorker(cand.length ? cand : groupIds(g), g.id, "评审活");
         if (!reviewer || authors.has(reviewer.id)) { hung.push(g.name + "（无可用评审人）"); continue; }
         const text = await speak(reviewer, g.id,
-          `任务：「${task}」。各组成果如下，挑毛病、提具体修改意见：\n${results.join("\n\n").slice(0, 6000)}`);
+          `任务：「${task}」。各组成果如下，挑毛病、提具体修改意见：\n${results.join("\n\n").slice(0, 6000)}`,
+          { modelVersionId: memberModelVersionId(reviewer.id, g.id) });
         if (text) results.push(`【评审 · ${reviewer.nickname}】\n${text}`);
         else hung.push(g.name + "（评审调用失败）");
       }
