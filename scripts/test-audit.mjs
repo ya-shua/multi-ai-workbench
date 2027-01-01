@@ -102,6 +102,20 @@ ok("跨项目引用显示来源且不可直接编辑",
   v2Source.includes("sharedFromProjectId") &&
   v2Source.includes("if (!item.sharedFromProjectId)"));
 
+const taskHistoryUi = v2Source.slice(
+  v2Source.indexOf("const renderProjectTaskHistory"),
+  v2Source.indexOf("const knowledgePanel", v2Source.indexOf("const renderProjectTaskHistory"))
+);
+const knowledgeListUi = v2Source.slice(
+  v2Source.indexOf("const renderKnowledgeList"),
+  v2Source.indexOf("knowledgeView.onchange", v2Source.indexOf("const renderKnowledgeList"))
+);
+ok("跨项目授权控件只在资料卡片渲染，不污染任务历史",
+  !taskHistoryUi.includes("item.sharedFromProjectId") &&
+  !taskHistoryUi.includes("shareProjectKnowledge") &&
+  knowledgeListUi.includes("shareProjectKnowledge") &&
+  knowledgeListUi.includes("revokeProjectKnowledgeShare"));
+
 ok("项目任务执行记录持久化并限制项目/小组范围",
   domainSource.includes("function recordProjectTaskRun") &&
   domainSource.includes("function getProjectTaskRuns") &&
