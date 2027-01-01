@@ -648,6 +648,7 @@ async function speak(acc, channel, promptText, options = {}) {
     const model = (state.modelVersions || []).find((m) => m.id === options.modelVersionId);
     const linked = (acc.modelVersionIds || []).includes(options.modelVersionId);
     const route = (state.accessRoutes || []).find((r) => r.accountId === acc.id &&
+      r.id === (options.accessRouteId || acc.primaryAccessRouteId) &&
       (acc.accessRouteIds || []).includes(r.id) && (r.modelVersionIds || []).includes(options.modelVersionId));
     if (!model || !linked || !route) {
       say(channel, "", displayName(acc) + " 未能确认所选模型与账号接入入口的关联，本次不调用默认模型代替。", { sys: true });
@@ -664,7 +665,7 @@ async function speak(acc, channel, promptText, options = {}) {
   say(channel, "", displayName(acc) + " 正在调用 " + modelLabel + "…", { sys: true });
   try {
     const r = await window.WorkbenchAPI.callChat(requestAccount, [
-      { role: "system", content: "你是多AI智能工作台里的一名成员，昵称" + acc.nickname + "，角色" + acc.role + "。用中文发言，内容要能直接交付，不要客套。" + (modelSystemNote ? "\n" + modelSystemNote : "") },
+      { role: "system", content: "你是多AI智能工作台里的一名成员，昵称" + acc.nickname + "，角色" + (options.roleName || acc.role) + "。用中文发言，内容要能直接交付，不要客套。" + (modelSystemNote ? "\n" + modelSystemNote : "") },
       { role: "user", content: promptText },
     ]);
     acc.usage ||= { calls: 0, prompt: 0, completion: 0, total: 0 };
