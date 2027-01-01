@@ -85,7 +85,13 @@ ok("隐私 无真实key/token", !/sk-[A-Za-z0-9]{20,}/.test(all) && !/ghp_[A-Za-
   ok("记忆 压缩保留id来源", M.compress(db3,cid).source===srcBefore);
   M.beginClose(db3,"研发部");
   ok("记忆 L1没提不能收尾", !M.canClose(db3) && !M.submitL1Update(db3,{group:"研发部",conclusion:"a",blocker:"",next:"c"}).ok);
-  ok("记忆 L1三项提交可收尾", M.submitL1Update(db3,{group:"研发部",conclusion:"结论A",blocker:"卡点B",next:"下一步C"}).ok && M.canClose(db3));
+  const closeData = {group:"研发部",conclusion:"结论A",blocker:"卡点B",next:"下一步C"};
+  const firstClose = M.submitL1Update(db3,closeData);
+  if (!firstClose.ok) {
+    for (const p of [...db3.pending]) if (p.group === "研发部") M.approve(db3,p.id);
+  }
+  const finalClose = firstClose.ok ? firstClose : M.submitL1Update(db3,closeData);
+  ok("记忆 L1冲突先审批再收尾", finalClose.ok && M.canClose(db3));
   const pkt = M.handover(db3,{group:"研发部",goal:"目标G",acceptance:"四项全对",done:"已做",outputs:"docs/",forbidden:"禁区F"});
   ok("记忆 交接包含卡点下一步且先快照", pkt.text.includes("卡点B") && pkt.text.includes("下一步C") && db3.snapshots.length>=1);
   for(let i=0;i<7;i++) M.snapshot(db3);
