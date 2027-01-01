@@ -905,7 +905,7 @@ async function runProjectIntegrationTask(task, channel) {
 async function runTask(task) {
   if (running) { say("all", "", `上一个任务还在跑，「${task}」已排队，监工汇报完自动接着干。`, { sys: true });
     return new Promise((resolve) => taskQueue.push({ task, resolve })); }
-  const activeProjectChannel = channels().find((item) => item.id === current && item.projectId && item.groupId);
+  const activeProjectChannel = channels().find((item) => item.id === current && item.projectId && (item.groupId || item.projectWide));
   if (activeProjectChannel) return activeProjectChannel.groupId
     ? runProjectChannelTask(task, activeProjectChannel)
     : runProjectIntegrationTask(task, activeProjectChannel);
