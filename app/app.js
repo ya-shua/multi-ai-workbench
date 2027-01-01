@@ -20,7 +20,7 @@ const quotaThreshold = () => clampPercent(state?.settings?.quotaAlertThreshold ?
 const quotaTier = (a) => a.disabled || a.quotaPercent == null ? "grey" : a.quotaPercent <= 0 ? "grey" : a.quotaPercent < quotaThreshold() ? "red" : a.quotaPercent < 50 ? "yellow" : "green";
 
 function emptyOrg() {
-  return { id: "root", name: "监工（头）", leaderId: null, memberIds: [], children: [] };
+  return { id: "root", name: "项目组织", leaderId: null, memberIds: [], children: [] };
 }
 function emptyState() {
   // 新装只建立空工作区，不预置示例账号、部门、任务或聊天内容。
