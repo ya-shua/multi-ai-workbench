@@ -27,3 +27,15 @@ assert.match(app, /apiKey: local && local\.platform === account\.platform \? \(l
 assert.match(app, /proxy: ""/);
 assert.match(html, /id="btn-import-backup"/);
 assert.ok(html.includes('id="backup-file-input" type="file" accept="application/json,.json" hidden'));
+
+
+// 启动数据修复与删除回滚：不完整账号资料不能阻止启动；保存失败不能假装删除成功。
+assert.ok(app.includes("const sanitizeOrg = (node, depth = 0) =>"));
+assert.ok(app.includes('apiKey: typeof a.apiKey === "string" ? a.apiKey : ""'));
+assert.ok(app.includes('if (!Array.isArray(s.pinned[key])) s.pinned[key] = []'));
+assert.ok(app.includes("const previousState = JSON.parse(JSON.stringify(state));"));
+assert.ok(app.includes('if (!saveState()) {\n        state = previousState;'));
+const api = fs.readFileSync(new URL("../app/api.js", import.meta.url), "utf8");
+const html = fs.readFileSync(new URL("../app/index.html", import.meta.url), "utf8");
+assert.ok(api.includes('"WorkBuddy": { loginUrl: "https://www.workbuddy.ai"'));
+assert.ok(html.includes("<option>WorkBuddy</option>"));
