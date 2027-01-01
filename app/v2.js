@@ -863,7 +863,8 @@ function renderProjects() {
     } catch (error) { notify("分配失败：" + error.message); }
   };
 }
-\n// ---------- 更多：看板 / 账本 / 文件 / 记忆 / 插件 / 手机 / 通知 ----------
+
+// ---------- 更多：看板 / 账本 / 文件 / 记忆 / 插件 / 手机 / 通知 ----------
 let moreTab = "board";
 const BOARD_COLS = [["todo","待办"],["doing","进行中"],["review","待评审"],["done","已完成"]];
 function renderMore() {
