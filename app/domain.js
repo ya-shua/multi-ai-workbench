@@ -50,8 +50,13 @@
     const existing = state.accessRoutes.filter((r) => r.accountId === account.id);
     let model = null;
     if (clean(account.model)) {
+      // 如果用户已经明确确认了这个型号的厂商/版本，优先沿用已确认档案；
+      // 不要在每次加载旧账号时重新生成“未知厂商”档案。
+      const confirmed = state.modelVersions.find((m) =>
+        arr(account.modelVersionIds).includes(m.id) &&
+        m.modelId === account.model && m.vendor && m.vendor !== "unknown");
       // 旧数据中的 platform 是账号/接入提供方，绝不拿它推断底层模型厂商。
-      model = ensureModelVersion(state, {
+      model = confirmed || ensureModelVersion(state, {
         vendor: account.modelVendor || "unknown",
         modelId: account.model,
         version: account.modelVersion || "unknown",
@@ -189,6 +194,14 @@
     if (!route) throw new Error("账号没有可用接入入口");
     route.modelVersionIds = arr(route.modelVersionIds);
     if (!route.modelVersionIds.includes(model.id)) route.modelVersionIds.push(model.id);
+    const replaceableUnknownIds = state.modelVersions.filter((m) =>
+      m.vendor === "unknown" && m.modelId === model.modelId && m.version === "unknown" && m.id !== model.id
+    ).map((m) => m.id);
+    if (replaceableUnknownIds.length) {
+      const obsolete = new Set(replaceableUnknownIds);
+      account.modelVersionIds = arr(account.modelVersionIds).filter((id) => !obsolete.has(id));
+      route.modelVersionIds = arr(route.modelVersionIds).filter((id) => !obsolete.has(id));
+    }
     account.modelVersionIds = [...new Set([...arr(account.modelVersionIds), model.id])];
     return { account, route, model };
   }
