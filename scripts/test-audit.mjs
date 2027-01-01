@@ -114,7 +114,8 @@ ok("跨项目授权控件只在资料卡片渲染，不污染任务历史",
   !taskHistoryUi.includes("item.sharedFromProjectId") &&
   !taskHistoryUi.includes("shareProjectKnowledge") &&
   knowledgeListUi.includes("shareProjectKnowledge") &&
-  knowledgeListUi.includes("revokeProjectKnowledgeShare"));
+  knowledgeListUi.includes("revokeProjectKnowledgeShare") &&
+  knowledgeListUi.includes("historyItems.length && !item.sharedFromProjectId"));
 
 ok("项目任务执行记录持久化并限制项目/小组范围",
   domainSource.includes("function recordProjectTaskRun") &&
