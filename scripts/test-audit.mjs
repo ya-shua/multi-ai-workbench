@@ -47,7 +47,7 @@ ok("隐私 无手机号", !/(?<!\d)1[3-9]\d{9}(?!\d)/.test(all));
 ok("隐私 无QQ邮箱/学号样式", !/\d{6,}@qq\.com/.test(all) && !/242650\d{3}/.test(all));
 ok("隐私 无真实key/token", !/sk-[A-Za-z0-9]{20,}/.test(all) && !/ghp_[A-Za-z0-9]{20,}/.test(all));
 
-// 共享记忆库 v4 一期（纯逻辑直测）
+// 共享记忆库 v5（纯逻辑直测）
 {
   const { createRequire } = await import("node:module");
   const M = createRequire(import.meta.url)("../app/memory.js");
@@ -56,7 +56,13 @@ ok("隐私 无真实key/token", !/sk-[A-Za-z0-9]{20,}/.test(all) && !/ghp_[A-Za-
   ok("记忆 用户直说入库置信1.0", M.propose(db,{...base}).status==="入库" && db.entries[0].confidence===1.0);
   ok("记忆 同key同值重复", M.propose(db,{...base}).status==="重复");
   const c = M.propose(db,{...base, content:"记忆库一期优先"});
-  ok("记忆 冲突新版生效旧版降L2", c.status==="冲突新版生效" && db.entries.length===1 && db.entries[0].version===2 && db.archive[0].layer==="L2");
+  ok("记忆 同key异值先进入待审", c.status==="待审" && db.entries.length===1 && db.entries[0].content==="便携版优先" && !!c.comparison);
+  ok("记忆 冲突对比包含旧新内容", c.comparison.old.content==="便携版优先" && c.comparison.proposed.content==="记忆库一期优先");
+  ok("记忆 冲突批准后才替换并归档旧版", M.approve(db,c.entry.id).status==="人批入库" && db.entries.length===1 && db.entries[0].content==="记忆库一期优先" && db.entries[0].version===2 && db.archive[0].layer==="L2");
+  const c2 = M.propose(db,{...base, content:"第三版内容"});
+  M.propose(db,{...base, content:"第四版内容"});
+  ok("记忆 待审期间旧版本未被覆盖", db.entries[0].content==="记忆库一期优先");
+  ok("记忆 过期冲突审批不得覆盖更新版本", M.approve(db,c2.entry.id).status==="冲突已变化，需重新核对" && db.entries[0].content==="记忆库一期优先");
   ok("记忆 AI推断0.6进待审", M.propose(db,{...base,topic:"推断",source:"AI推断",content:"猜的"}).status==="待审");
   ok("记忆 偏好类人工批", M.propose(db,{...base,topic:"偏好",type:"偏好",tags:["偏好"],content:"简洁"}).status==="待审");
   ok("记忆 非法标签拦截", M.propose(db,{...base,topic:"x",tags:["乱写"]}).reasons.some(r=>r.includes("受控词表")));
