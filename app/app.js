@@ -825,7 +825,7 @@ function applyPreset() {
   }
   if (p) { q("apiBase").value = p.base; q("model").value = p.model; if (modeSel.value !== "local") modeSel.value = p.mode; }
   q("apiKey").required = modeSel.value === "key";
-  q("apiKey").placeholder = modeSel.value === "local" ? "本地 Ollama 不用 Key" : "只存本地，不上传";
+  q("apiKey").placeholder = modeSel.value === "local" ? "本地 Ollama 不用 Key" : "保存在本机，当前未加密";
 }
 platformSel.onchange = applyPreset; modeSel.onchange = applyPreset; applyPreset();
 $("#pool-form").onsubmit = async (e) => {
