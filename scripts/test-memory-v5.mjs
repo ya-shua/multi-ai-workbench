@@ -59,8 +59,10 @@ const removedOld = M.propose(db, {...base, topic:"部署路径", content:"旧部
 const removedConflict = M.propose(db, {...base, topic:"部署路径", content:"新部署路径"});
 assert.equal(removedConflict.status, "待审");
 db.entries = db.entries.filter(e => e.topic !== "部署路径");
-assert.equal(M.approve(db, removedConflict.entry.id).status, "冲突已变化，需重新核对");
-assert.equal(M.approve(db, removedConflict.entry.id).status, "人批入库");
+assert.equal(M.approve(db, removedConflict.entry.id).status, "冲突已变化，需驳回并重新提议");
+assert.equal(M.approve(db, removedConflict.entry.id).status, "冲突已变化，需驳回并重新提议");
+assert.equal(M.reject(db, removedConflict.entry.id).status, "已驳回归档");
+assert.equal(M.propose(db, {...base, topic:"部署路径", content:"新部署路径"}).status, "入库");
 assert.equal(db.entries.find(e => e.topic === "部署路径").content, "新部署路径");
 
 // Non-human-review items that pass the four checks are auto-published.
