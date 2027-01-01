@@ -26,7 +26,7 @@ function emptyState() {
   // 新装只建立空工作区，不预置示例账号、部门、任务或聊天内容。
   const org = emptyOrg();
   const fresh = { counters: {}, accounts: [], org,
-    pinned: { convs: [], accounts: [], board: [] }, privateChats: [], dmHistory: {}, hiddenConvs: [] };
+    pinned: { convs: [], accounts: [], board: [] }, privateChats: [], dmHistory: {}, channelHistory: {}, hiddenConvs: [] };
   return window.WorkbenchDomain?.migrateState ? window.WorkbenchDomain.migrateState(fresh) : fresh;
 }
 let state = loadState();
@@ -71,6 +71,7 @@ function loadState() {
           s.privateChats = Array.isArray(s.privateChats) ? s.privateChats : [];
           s.dmHistory = s.dmHistory && typeof s.dmHistory === "object" && !Array.isArray(s.dmHistory) ? s.dmHistory : {};
           s.hiddenConvs = Array.isArray(s.hiddenConvs) ? s.hiddenConvs : [];
+          s.channelHistory = s.channelHistory && typeof s.channelHistory === "object" && !Array.isArray(s.channelHistory) ? s.channelHistory : {};
           const DEMO_IDS = new Set(["a1","a2","a3","a4","a5","a6","a7","a8","a9","a10","a11"]);
           s.accounts = s.accounts.filter((a) => !(DEMO_IDS.has(a.id) && !a.apiKey && !a.apiBase));
           s.accounts.forEach((a) => { normalizeQuota(a); a.nickname ||= a.code || a.platform; a.code ||= a.platform + "-01"; a.role ||= "成员";
@@ -469,6 +470,13 @@ function channels() {
       members: [...new Set(people)].join("、") || "暂无成员",
     });
   });
+  for (const channel of (state.channels || []).filter((c) => c && c.source === "project" && c.projectId && c.groupId)) {
+    const project = (state.projects || []).find((p) => p.id === channel.projectId);
+    const group = (state.groups || []).find((g) => g.id === channel.groupId && g.projectId === channel.projectId);
+    if (!project || !group) continue;
+    list.push({ id: channel.id, name: project.name + " · " + group.name, projectId: project.id, groupId: group.id,
+      color: "linear-gradient(135deg,#4a7a96,#7fb3cc)", members: "项目专属群聊 · " + group.name });
+  }
   normalizePins(state);
   for (const accId of state.privateChats) {
     const a = byId(accId); if (!a) continue;
@@ -479,7 +487,7 @@ function channels() {
   normalizePins(state);
   const visible = list.filter((c) => c.id === "all" || !state.hiddenConvs.includes(c.id));
   for (const c of list) {
-    history[c.id] ||= (c.dm ? (state.dmHistory[c.id] || []) : []);
+    history[c.id] ||= (c.dm ? (state.dmHistory[c.id] || []) : (state.channelHistory?.[c.id] || []));
     unread[c.id] ||= 0;
   }
   return pinFirst("convs", visible, (c) => c.id);
@@ -538,6 +546,13 @@ function renderChannels() {
   const inp = $("#task-input");
   if (inp) inp.placeholder = cur.dm ? `和 ${byId(cur.accountId)?.nickname || "AI"} 私聊，Enter 发送` : "给监工发任务，例如：做一个校园防钓鱼宣传方案";
 }
+window.openProjectChannel = (channelId) => {
+  const channel = channels().find((item) => item.id === channelId && item.projectId);
+  if (!channel) return false;
+  current = channelId; unread[channelId] = 0;
+  renderChannels(); renderMessages(); updateRailDot();
+  return true;
+};
 function updateRailDot() {
   $("#rail-unread").hidden = Object.values(unread).reduce((a, b) => a + b, 0) === 0;
 }
@@ -608,6 +623,9 @@ function say(channel, who, text, opts = {}) {
     state.dmHistory[channel] = history[channel].slice(-100);
     saveState();
   } else {
+    state.channelHistory ||= {};
+    state.channelHistory[channel] = history[channel].slice(-100);
+    saveState();
     ledger.push(`[${new Date().toLocaleTimeString()}] ${chanName(channel)} · ${who}：${text}`);
     $("#ledger").textContent = ledger.slice(-40).join("\n");
   }
