@@ -22,7 +22,7 @@ function defaults() {
       dispatchTime: "09:00", dispatchText: "整理今天的热点选题，监工汇总汇报", log: [], signedDays: {},
       makeupEnabled: true, lastAutoSigninDate: "", lastAutoDispatchDate: "", lastReminderDate: "" },
     tutorialDone: {}, favorites: [], board: [], quotaLedger: [], ledgerLog: [], notifications: [], files: [],
-    memory: {}, adapters: null, offlineQueue: [], appliedTemplate: null, customTemplates: [], phonePaired: false, quotaAlerted: {},
+    memory: {}, adapters: [], offlineQueue: [], appliedTemplate: null, customTemplates: [], phonePaired: false, quotaAlerted: {},
     devices: { pcOnline: true, phoneOnline: false, lockOwner: null, lockAt: 0 },
     signinHistory: null, signinQueue: [],
   };
@@ -742,43 +742,13 @@ function renderMemory() {
 }
 function renderAdapters() {
   $2("#more-body").innerHTML = `
-    <div class="v2-toolbar"><button class="primary" id="ad-import">导入适配器</button>
-    <button id="ad-check">检查更新</button><span class="hint">骨架代码在项目 adapters/ 目录</span></div>
-    <div class="v2-grid">${state.adapters.map((a) => `
-      <div class="v2-card"><h3>${esc(a.platform)} 适配器 <span class="badge">v${esc(a.version)}</span>
-      ${a.outdated ? '<span class="tag hot">可能失效·待更新</span>' : '<span class="tag free">正常</span>'}</h3>
-      <div class="kv"><span>启用</span>${switchHtml("ad-sw-" + a.id, a.enabled)}</div></div>`).join("")}</div>`;
-  state.adapters.forEach((a) => {
-    const el = $2("#ad-sw-" + a.id);
-    if (el) el.onchange = (e) => { a.enabled = e.target.checked; saveState(); notify(`${a.platform} 适配器已${a.enabled ? "启用" : "停用"}`); };
-  });
-  $2("#ad-import").onclick = () => {
-    const raw = prompt('粘贴适配器 JSON，如 {"platform":"新平台","version":"0.1.0"}'); if (!raw) return;
-    try {
-      const d = JSON.parse(raw);
-      if (!d.platform) throw new Error("bad");
-      state.adapters.push({ id: "ad" + Date.now(), platform: d.platform, version: d.version || "0.1.0", enabled: true, outdated: false });
-      saveState(); renderAdapters(); notify(`适配器「${d.platform}」导入成功。`);
-    } catch (e) { alert("JSON 无效，需要包含 platform 字段。"); }
-  };
-  $2("#ad-check").onclick = () => {
-    const old = state.adapters.filter((a) => a.outdated);
-    notify(old.length ? `发现 ${old.length} 个适配器可能失效：${old.map((a) => a.platform).join("、")}，请更新后再用。` : "全部适配器为最新。");
-  };
+    <div class="v2-card">
+      <h3>平台适配器尚未开放</h3>
+      <p>当前没有可执行的网页平台自动化适配器。网页账号只负责打开平台官网；不会读取网页内容、自动签到或声称适配器已启用。</p>
+      <p class="hint">目前可用的真实 AI 调用方式是：服务商提供的 OpenAI 兼容 API Key，或本机 Ollama。平台专用网页派活和签到适配器需要逐个平台开发、验证后再开放。</p>
+    </div>`;
 }
-function drawQr(canvas, seed) {
-  const ctx = canvas.getContext("2d"); const n = 25, cell = canvas.width / n;
-  let h = 2166136261;
-  const rnd = () => { h ^= h << 13; h ^= h >> 17; h ^= h << 5; return ((h >>> 0) % 100) / 100; };
-  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = "#141a26";
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (rnd() > 0.52) ctx.fillRect(x * cell, y * cell, cell, cell);
-  for (const [x, y] of [[0,0],[n-7,0],[0,n-7]]) {
-    ctx.fillRect(x * cell, y * cell, 7 * cell, 7 * cell);
-    ctx.fillStyle = "#fff"; ctx.fillRect((x+1) * cell, (y+1) * cell, 5 * cell, 5 * cell);
-    ctx.fillStyle = "#141a26"; ctx.fillRect((x+2) * cell, (y+2) * cell, 3 * cell, 3 * cell);
-  }
-}
+
 function renderPhone() {
   $2("#more-body").innerHTML = `
     <div class="v2-card">
