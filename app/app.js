@@ -132,9 +132,11 @@ async function importWorkbenchBackup(file) {
   });
   if (incoming.settings && typeof incoming.settings === "object") incoming.settings.proxy = "";
   normalizePins(incoming);
+  const previousState = state;
   state = incoming;
   if (!saveState()) {
-    alert("恢复失败：本机无法保存数据，当前页面将保留原数据。请检查存储空间。");
+    state = previousState;
+    alert("恢复失败：本机无法保存数据，已保留当前数据。请检查存储空间。");
     return;
   }
   alert("备份恢复完成。为安全起见，备份中的 API Key 和代理不会恢复；其他设备的账号需要重新填写 Key。");
