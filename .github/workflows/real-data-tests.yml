@@ -26,5 +26,8 @@ jobs:
         run: |
           ! grep -q "演示用近 6 天签到历史" app/v2.js
           ! grep -q "demoNames" app/v2.js
+          grep -q "return false" app/v2.js
+          grep -q "board: \[\]" app/v2.js
+          grep -q "quotaLedger: \[\]" app/v2.js
       - name: 确认任务完成状态依赖真实汇总
         run: grep -q 'const completed = !!summary && hung.length === 0' app/app.js
