@@ -173,6 +173,8 @@
     state.channels = arr(state.channels);
     state.projectMembers = arr(state.projectMembers);
     state.sharedArtifacts = arr(state.sharedArtifacts);
+    state.projectKnowledge = arr(state.projectKnowledge);
+    state.projectKnowledgeHistory = arr(state.projectKnowledgeHistory);
     state.schemaVersion = SCHEMA_VERSION;
 
     for (const account of state.accounts) {
@@ -323,6 +325,89 @@
     return artifact;
   }
 
+  function saveProjectKnowledge(state, input) {
+    migrateState(state);
+    const data = obj(input);
+    const projectId = clean(data.projectId);
+    const project = state.projects.find((p) => p.id === projectId);
+    if (!project) throw new Error("项目不存在");
+    const groupId = clean(data.groupId) || null;
+    if (groupId && !state.groups.some((g) => g.id === groupId && g.projectId === projectId)) {
+      throw new Error("资料所属小组不存在或不属于当前项目");
+    }
+    const access = clean(data.access) || (groupId ? "group" : "project");
+    if (!["group", "project"].includes(access)) throw new Error("资料访问范围无效");
+    if (access === "group" && !groupId) throw new Error("小组资料必须指定所属小组");
+    const title = clean(data.title), content = String(data.content ?? "").trim();
+    if (!title || !content) throw new Error("资料标题和内容不能为空");
+    const now = new Date().toISOString();
+    const existing = data.id ? state.projectKnowledge.find((x) => x.id === data.id && x.projectId === projectId) : null;
+    if (data.id && !existing) throw new Error("资料不存在或不属于当前项目");
+    const record = existing || {
+      id: uniqueStableId("knowledge", projectId + "::" + title + "::" + now, state.projectKnowledge),
+      projectId, createdAt: now, version: 0,
+    };
+    if (existing) {
+      state.projectKnowledgeHistory.push({
+        id: uniqueStableId("knowledge-revision", existing.id + "::" + existing.version + "::" + now, state.projectKnowledgeHistory),
+        knowledgeId: existing.id, projectId, version: existing.version,
+        title: existing.title, content: existing.content, access: existing.access,
+        groupId: existing.groupId || null, savedAt: now,
+      });
+    }
+    Object.assign(record, {
+      groupId, access, title, content,
+      kind: clean(data.kind) || "资料",
+      source: clean(data.source) || "用户录入",
+      confidence: clean(data.confidence) || "待验证",
+      verification: clean(data.verification) || "待验证",
+      relatedTaskId: clean(data.relatedTaskId) || null,
+      version: (record.version || 0) + 1,
+      updatedAt: now,
+    });
+    if (!existing) state.projectKnowledge.unshift(record);
+    return record;
+  }
+
+  function getProjectKnowledge(state, projectId, groupId = null) {
+    const project = arr(state.projects).find((p) => p.id === projectId);
+    if (!project) throw new Error("项目不存在");
+    if (groupId && !arr(state.groups).some((g) => g.id === groupId && g.projectId === projectId)) {
+      throw new Error("小组不存在或不属于当前项目");
+    }
+    return arr(state.projectKnowledge).filter((item) =>
+      item.projectId === projectId &&
+      (item.access === "project" || (groupId && item.access === "group" && item.groupId === groupId))
+    );
+  }
+
+  function publishProjectKnowledge(state, knowledgeId, submitterMemberId) {
+    migrateState(state);
+    const item = state.projectKnowledge.find((x) => x.id === knowledgeId);
+    if (!item) throw new Error("资料不存在");
+    if (item.access === "project") return item;
+    const member = state.projectMembers.find((m) =>
+      m.id === submitterMemberId && m.projectId === item.projectId &&
+      m.groupId === item.groupId && m.status !== "disabled");
+    if (!member) throw new Error("发布人不是该资料所属小组的有效成员");
+    const role = state.roles.find((r) => r.id === member.roleId);
+    if (!role || !/(组长|负责人|项目经理|leader)/i.test(role.name || "")) {
+      throw new Error("只有该小组的组长或负责人职位可以发布项目共享资料");
+    }
+    state.projectKnowledgeHistory.push({
+      id: uniqueStableId("knowledge-revision", item.id + "::" + item.version + "::publish::" + Date.now(), state.projectKnowledgeHistory),
+      knowledgeId: item.id, projectId: item.projectId, version: item.version,
+      title: item.title, content: item.content, access: item.access,
+      groupId: item.groupId, savedAt: new Date().toISOString(),
+    });
+    item.access = "project";
+    item.publishedBy = member.id;
+    item.publishedAt = new Date().toISOString();
+    item.version += 1;
+    item.updatedAt = item.publishedAt;
+    return item;
+  }
+
   function removeAccountBindings(state, accountId) {
     for (const key of ["accessRoutes", "projectMembers", "sessions", "runtimeInstances"]) {
       state[key] = arr(state[key]).filter((item) =>
@@ -331,7 +416,7 @@
     state.accounts = arr(state.accounts).filter((a) => a.id !== accountId);
   }
 
-  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, removeAccountBindings };
+  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, getProjectKnowledge, publishProjectKnowledge, removeAccountBindings };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.WorkbenchDomain = api;
 })(typeof window !== "undefined" ? window : globalThis);
