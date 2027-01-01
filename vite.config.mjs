@@ -4,7 +4,7 @@ export default {
   plugins: [{
     name: "reload-classic-workbench-scripts",
     handleHotUpdate({ file, server }) {
-      if (/\\.(?:js|html)$/.test(file)) {
+      if (/\.(?:js|html)$/.test(file)) {
         server.ws.send({ type: "full-reload" });
         return [];
       }
