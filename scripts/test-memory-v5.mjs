@@ -32,6 +32,16 @@ assert.equal(db.entries[0].content, "第四版结论");
 assert.equal(M.approve(db, stale.entry.id).status, "冲突已变化，需重新核对");
 assert.equal(db.entries[0].content, "第四版结论");
 
+// If the old version is deleted while a conflict waits, require one re-review,
+// then allow the user to approve the new value as a fresh entry.
+const removedOld = M.propose(db, {...base, topic:"部署路径", content:"旧部署路径"});
+const removedConflict = M.propose(db, {...base, topic:"部署路径", content:"新部署路径"});
+assert.equal(removedConflict.status, "待审");
+db.entries = db.entries.filter(e => e.topic !== "部署路径");
+assert.equal(M.approve(db, removedConflict.entry.id).status, "冲突已变化，需重新核对");
+assert.equal(M.approve(db, removedConflict.entry.id).status, "人批入库");
+assert.equal(db.entries.find(e => e.topic === "部署路径").content, "新部署路径");
+
 // Non-human-review items that pass the four checks are auto-published.
 const safe = M.propose(db, {...base, topic:"部署说明", type:"事实", tags:["事实"], content:"部署在本地"});
 assert.equal(safe.status, "入库");
