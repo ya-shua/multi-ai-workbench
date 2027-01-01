@@ -36,6 +36,12 @@ ok("workflow Linux依赖", wf.includes("libwebkit2gtk-4.1-dev")&&wf.includes("li
 ok("workflow upload无文件报错", wf.includes("if-no-files-found: error"));
 ok("tauri 图标清单含 ico/icns", JSON.stringify(tauri.bundle.icon).includes("icon.ico")&&JSON.stringify(tauri.bundle.icon).includes("icon.icns"));
 ok("安全 CSP 禁止任意明文 HTTP", !tauri.app.security.csp.split("connect-src ")[1]?.split(";")[0].includes("http:") && tauri.app.security.csp.includes("https:") && tauri.app.security.csp.includes("ws://127.0.0.1:1420"));
+// 项目群聊入口与频道级持久化
+const appSource=read("app/app.js"), v2Source=read("app/v2.js");
+ok("项目群聊可从项目页打开", appSource.includes("window.openProjectChannel") && v2Source.includes("data-project-channel"));
+ok("项目聊天按频道独立持久化", appSource.includes("state.channelHistory[channel] = history[channel].slice(-100)") && appSource.includes("state.channelHistory?.[c.id]"));
+ok("项目群聊不混入旧组织树频道", appSource.includes('c.source === "project" && c.projectId && c.groupId'));
+
 // 6 gitignore
 const gi=read(".gitignore");
 ok(".gitignore 排除预览/zip/env/key", gi.includes("预览.html")&&gi.includes("*.zip")&&gi.includes("*.env")&&gi.includes("*.key"));
