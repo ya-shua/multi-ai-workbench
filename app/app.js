@@ -767,6 +767,10 @@ async function runProjectChannelTask(task, channel) {
   const group = workspace.groups.find((g) => g.id === channel.groupId);
   const groupContext = (history[channelId] || []).filter((m) => !m.sys).slice(-24)
     .map((m) => m.who + "：" + m.text).join("\n").slice(0, 5000);
+  const groupKnowledge = window.WorkbenchDomain.getProjectKnowledge(state, channel.projectId, channel.groupId);
+  const knowledgeContext = groupKnowledge.map(item =>
+    "【" + item.kind + " · " + item.confidence + " · " + item.verification + "】" + item.title + "\n" + item.content
+  ).join("\n\n").slice(0, 6000);
   const allMembers = workspace.members.filter((m) => m.groupId === channel.groupId && m.status !== "disabled");
   const available = allMembers.map((member) => ({
     member, account: byId(member.accountId),
@@ -793,7 +797,8 @@ async function runProjectChannelTask(task, channel) {
       const roleName = entry.role?.name || "成员";
       const answer = await speak(entry.account, channelId,
         "任务：「" + task + "」。你在项目「" + workspace.project.name + "」的小组「" + (group?.name || "小组") + "」担任「" + roleName + "」。这是你的独立职位身份。请直接提交负责部分的可交付成果，不要只写计划。若同一账号有其他职位，不要代替其他职位作答。" +
-          (groupContext ? "\n本组近期群聊上下文（仅当前小组）：\n" + groupContext : ""),
+          (groupContext ? "\n本组近期群聊上下文（仅当前小组）：\n" + groupContext : "") +
+          (knowledgeContext ? "\n本组可访问资料（项目共享资料 + 本组内部资料；不含其他小组资料）：\n" + knowledgeContext : ""),
         { modelVersionId: entry.member.modelVersionId || null, accessRouteId: entry.member.accessRouteId || null, roleName });
       if (answer) results.push("【" + roleName + " · " + entry.account.nickname + "】\n" + answer);
       else hung.push(roleName + "（调用失败）");
@@ -802,12 +807,15 @@ async function runProjectChannelTask(task, channel) {
     if (workers.length && results.length) {
       const roleName = coordinator.role?.name || "项目负责人";
       summary = await speak(coordinator.account, channelId,
-        "任务：「" + task + "」。你在项目「" + workspace.project.name + "」的小组「" + (group?.name || "小组") + "」担任「" + roleName + "」，请只根据本组本次任务的成员成果进行整合，不要引用其他项目或小组的内部聊天。\n" + results.join("\n\n").slice(0, 8000),
+        "任务：「" + task + "」。你在项目「" + workspace.project.name + "」的小组「" + (group?.name || "小组") + "」担任「" + roleName + "」，请只根据本组本次任务的成员成果和本组可访问资料进行整合，不要引用其他项目或小组的内部聊天。\n" +
+          (knowledgeContext ? "本组可访问资料：\n" + knowledgeContext + "\n" : "") +
+          results.join("\n\n").slice(0, 8000),
         { modelVersionId: coordinator.member.modelVersionId || null, accessRouteId: coordinator.member.accessRouteId || null, roleName });
     } else if (!workers.length) {
       const roleName = coordinator.role?.name || "成员";
       summary = await speak(coordinator.account, channelId,
-        "任务：「" + task + "」。你在项目「" + workspace.project.name + "」的小组「" + (group?.name || "小组") + "」担任「" + roleName + "」。请独立完成并输出可交付成果。",
+        "任务：「" + task + "」。你在项目「" + workspace.project.name + "」的小组「" + (group?.name || "小组") + "」担任「" + roleName + "」。请独立完成并输出可交付成果。" +
+          (knowledgeContext ? "\n本组可访问资料（不含其他小组资料）：\n" + knowledgeContext : ""),
         { modelVersionId: coordinator.member.modelVersionId || null, accessRouteId: coordinator.member.accessRouteId || null, roleName });
     }
     if (workers.length && !results.length) hung.push("没有收到成员成果");
@@ -846,6 +854,10 @@ async function runProjectIntegrationTask(task, channel) {
   running = true;
   const workspace = window.WorkbenchDomain.getProjectWorkspace(state, channel.projectId);
   const submitted = workspace.artifacts || [];
+  const projectKnowledge = window.WorkbenchDomain.getProjectKnowledge(state, channel.projectId, null);
+  const projectKnowledgeContext = projectKnowledge.map(item =>
+    "【" + item.kind + " · " + item.confidence + " · " + item.verification + "】" + item.title + "\n" + item.content
+  ).join("\n\n").slice(0, 6000);
   say(channel.id, "你", task, { me: true });
   if (!submitted.length) {
     const report = "项目整合暂未执行：还没有任何小组正式提交成果。草稿和小组内部聊天不会被整合频道读取。";
@@ -877,7 +889,8 @@ async function runProjectIntegrationTask(task, channel) {
     say(channel.id, "监工", "本次整合只读取当前项目已正式提交的 " + submitted.length + " 份成果，不读取草稿、未提交内容或其他项目资料。");
     const answer = await speak(integrator.account, channel.id,
       "你在项目「" + workspace.project.name + "」担任「" + roleName + "」。用户要求：" + task +
-      "。请只基于下面这些已正式提交的小组成果进行综合分析，指出一致结论、分歧、缺口和下一步；不得虚构未提交资料。\n\n" + source,
+      "。请只基于下面这些已正式提交的小组成果和项目共享资料进行综合分析，指出一致结论、分歧、缺口和下一步；不得虚构未提交资料，也不得读取任何小组内部资料。\n\n" +
+      (projectKnowledgeContext ? "【项目正式共享资料】\n" + projectKnowledgeContext + "\n\n" : "") + source,
       { modelVersionId: integrator.member.modelVersionId || null,
         accessRouteId: integrator.member.accessRouteId || null, roleName });
     const status = answer ? "已完成" : "未完成（调用失败）";
