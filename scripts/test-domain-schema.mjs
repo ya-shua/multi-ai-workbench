@@ -44,7 +44,7 @@ linkModelToAccount(state, "a1", {
   displayName: "DeepSeek V4"
 });
 assert.equal(state.modelVersions.filter(m => m.modelId === "deepseek-v4" && m.vendor === "DeepSeek").length, 1);
-assert.equal(state.modelVersions.length, 2, "未确认厂商的旧档案与确认后的模型档案不能错误合并");
+assert.equal(state.modelVersions.length, 3, "未确认厂商的旧档案、已确认型号和另一个型号应分别保留");
 
 removeAccountBindings(state, "a2");
 assert.equal(state.accounts.some(a => a.id === "a2"), false);
@@ -52,5 +52,5 @@ assert.equal(state.accessRoutes.some(r => r.accountId === "a2"), false);
 assert.equal(state.projectMembers.some(m => m.accountId === "a2"), false);
 
 const twice = migrateState(state);
-assert.equal(twice.modelVersions.length, 2, "迁移必须可重复执行且不制造重复模型");
+assert.equal(twice.modelVersions.length, 3, "迁移必须可重复执行且不制造重复模型");
 console.log("domain schema tests passed");
