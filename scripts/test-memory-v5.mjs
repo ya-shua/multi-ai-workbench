@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const M = require("../app/memory.js");
+const base = { group:"研发部", topic:"当前结论", type:"结论", content:"第一版结论", source:"用户直说", tags:["结论"], privacy:"组内" };
+const db = M.createDb();
+
+assert.equal(M.propose(db, base).status, "入库");
+assert.equal(M.propose(db, base).status, "重复");
+
+// Same-key changed content must remain pending; active value must not move.
+const conflict = M.propose(db, {...base, content:"第二版结论"});
+assert.equal(conflict.status, "待审");
+assert.equal(db.entries[0].content, "第一版结论");
+assert.equal(conflict.comparison.old.content, "第一版结论");
+assert.equal(conflict.comparison.proposed.content, "第二版结论");
+
+// Approval is the only operation that swaps the active version.
+assert.equal(M.approve(db, conflict.entry.id).status, "人批入库");
+assert.equal(db.entries[0].content, "第二版结论");
+assert.equal(db.entries[0].version, 2);
+assert.equal(db.archive[0].content, "第一版结论");
+assert.equal(db.archive[0].layer, "L2");
+
+// A stale proposal cannot overwrite a version changed after it was proposed.
+const stale = M.propose(db, {...base, content:"第三版结论"});
+const newer = M.propose(db, {...base, content:"第四版结论"});
+assert.equal(newer.status, "待审");
+assert.equal(db.entries[0].content, "第二版结论");
+assert.equal(M.approve(db, stale.entry.id).status, "冲突已变化，需重新核对");
+assert.equal(db.entries[0].content, "第二版结论");
+
+// Non-human-review items that pass the four checks are auto-published.
+const safe = M.propose(db, {...base, topic:"部署说明", type:"事实", tags:["事实"], content:"部署在本地"});
+assert.equal(safe.status, "入库");
+
+// Human-sensitive categories remain pending.
+assert.equal(M.propose(db, {...base, topic:"偏好", type:"偏好", tags:["偏好"], content:"喜欢简洁"}).status, "待审");
+console.log("v5 memory tests passed");
