@@ -171,6 +171,16 @@ assert.equal(getProjectKnowledge(state, projectB.id, groupB.id).some(x => x.id =
   "项目级资料应对项目内各小组可见");
 assert.equal(getProjectKnowledge(state, "project-default", null).some(x => x.id === projectWideKnowledge.id), false,
   "项目级资料仍须严格隔离其他项目");
+assert.throws(() => shareProjectKnowledge(state, projectWideKnowledge.id, "project-default", leadMember.id),
+  /只有来源小组组长或项目负责人/,
+  "仅有小组组长身份不能授权整个项目级资料");
+const managerRole = createProjectRole(state, projectB.id, "项目经理", "管理项目级资料授权");
+const managerMember = assignProjectMember(state, projectB.id, groupB.id, "a2", managerRole.id);
+const projectGrant = shareProjectKnowledge(state, projectWideKnowledge.id, "project-default", managerMember.id);
+assert.equal(getProjectKnowledge(state, "project-default", null).some(x => x.shareGrantId === projectGrant.id), true,
+  "项目负责人可以显式授权项目级资料");
+revokeProjectKnowledgeShare(state, projectGrant.id, managerMember.id);
+
 const taskRun = recordProjectTaskRun(state, {
   projectId: projectB.id, groupId: groupB.id, channelId: "channel-b",
   task: "验证项目任务历史", status: "partial", report: "有部分成果，待复核",
