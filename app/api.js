@@ -100,5 +100,6 @@ const WEB_PLATFORMS = {
   "Kimi": { loginUrl: "https://kimi.moonshot.cn", signin: "manual", note: "请以平台页面实际显示为准；本软件不判断是否存在签到活动。" },
   "通义": { loginUrl: "https://www.qianwen.com", signin: "manual", note: "请以平台页面实际显示为准；本软件不判断是否存在签到活动。" },
   "腾讯元宝": { loginUrl: "https://yuanbao.tencent.com", signin: "manual", note: "请以平台页面实际显示为准；本软件不判断是否存在签到活动。" },
+  "WorkBuddy": { loginUrl: "https://www.workbuddy.ai", signin: "manual", note: "WorkBuddy 官方说明签到需在桌面客户端内完成；本软件只打开官方页面，不代签、不读取积分。" },
 };
 window.WorkbenchAPI = { callChat, testConnection, PRESETS, WEB_PLATFORMS, isConfigured, isLocal, maskKey };
