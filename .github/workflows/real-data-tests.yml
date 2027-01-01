@@ -31,3 +31,11 @@ jobs:
           grep -q "quotaLedger: \[\]" app/v2.js
       - name: 确认任务完成状态依赖真实汇总
         run: grep -q 'const completed = !!summary && hung.length === 0' app/app.js
+
+  rust-check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: 检查 Tauri 原生 HTTP 层
+        run: cargo check --manifest-path src-tauri/Cargo.toml --lib
