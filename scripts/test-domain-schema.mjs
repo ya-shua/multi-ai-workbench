@@ -1,0 +1,47 @@
+const assert = require("node:assert/strict");
+const {
+  migrateState, linkModelToAccount, removeAccountBindings
+} = require("../app/domain.js");
+
+const legacy = {
+  accounts: [
+    { id: "a1", platform: "豆包", mode: "key", apiBase: "https://api.example.com/v1",
+      model: "deepseek-v4", modelName: "DeepSeek V4", role: "分析师" },
+    { id: "a2", platform: "WorkBuddy", mode: "web", model: "", role: "成员" }
+  ],
+  org: { id: "root", name: "总组", leaderId: "a1", memberIds: ["a1"], children: [] }
+};
+const state = migrateState(legacy);
+assert.equal(state.schemaVersion, 1);
+assert.equal(state.modelVersions.length, 1);
+assert.equal(state.modelVersions[0].modelId, "deepseek-v4");
+assert.equal(state.modelVersions[0].vendor, "unknown", "工作台名称不得被当成底层模型厂商");
+assert.equal(state.accessRoutes.find(r => r.accountId === "a1").providerId, "豆包");
+assert.equal(state.accessRoutes.find(r => r.accountId === "a2").modelVersionIds.length, 0,
+  "未知底层模型不能根据 WorkBuddy 名称猜测");
+assert.equal(state.projects.length, 1);
+assert.equal(state.projectMembers.length, 1);
+assert.equal(state.projectMembers[0].roleId != null, true);
+
+// 同一账号可以关联多个具体模型；同一模型可被多个账号使用。
+const linked = linkModelToAccount(state, "a2", {
+  vendor: "DeepSeek", modelId: "deepseek-v4", version: "v4",
+  displayName: "DeepSeek V4", capabilities: ["推理"], source: "user-confirmed"
+});
+assert.equal(linked.model.vendor, "DeepSeek");
+assert.equal(linked.account.modelVersionIds.length, 1);
+linkModelToAccount(state, "a1", {
+  vendor: "DeepSeek", modelId: "deepseek-v4", version: "v4",
+  displayName: "DeepSeek V4"
+});
+assert.equal(state.modelVersions.filter(m => m.modelId === "deepseek-v4" && m.vendor === "DeepSeek").length, 1);
+assert.equal(state.modelVersions.length, 2, "未确认厂商的旧档案与确认后的模型档案不能错误合并");
+
+removeAccountBindings(state, "a2");
+assert.equal(state.accounts.some(a => a.id === "a2"), false);
+assert.equal(state.accessRoutes.some(r => r.accountId === "a2"), false);
+assert.equal(state.projectMembers.some(m => m.accountId === "a2"), false);
+
+const twice = migrateState(state);
+assert.equal(twice.modelVersions.length, 2, "迁移必须可重复执行且不制造重复模型");
+console.log("domain schema tests passed");
