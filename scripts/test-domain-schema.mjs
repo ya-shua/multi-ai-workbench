@@ -53,6 +53,12 @@ assert.ok(memberForA1, "迁移应保留项目成员");
 const a1ModelId = state.accounts.find(a => a.id === "a1").modelVersionIds[0];
 setProjectMemberModel(state, memberForA1.id, a1ModelId);
 assert.equal(memberForA1.modelVersionId, a1ModelId, "项目成员可以绑定账号已关联的具体模型");
+const originalRouteId = memberForA1.accessRouteId;
+assert.throws(() => setProjectMemberModel(state, memberForA1.id, a1ModelId, "route-does-not-exist"),
+  /当前接入入口没有关联这个模型/,
+  "用户明确指定的无效接入入口不得静默回退到默认入口");
+assert.equal(memberForA1.accessRouteId, originalRouteId,
+  "无效入口校验失败不得改变成员原有绑定");
 const qwenModelId = state.modelVersions.find(m => m.modelId === "qwen3-max").id;
 assert.throws(() => setProjectMemberModel(state, memberForA1.id, qwenModelId),
   /尚未关联到成员账号/, "成员不能选择其他账号的模型");
