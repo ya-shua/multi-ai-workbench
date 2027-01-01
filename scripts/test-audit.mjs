@@ -88,6 +88,20 @@ ok("项目总群 AI 只注入项目级正式共享资料",
   appSource.includes("const projectKnowledge = window.WorkbenchDomain.getProjectKnowledge(state, channel.projectId, null)") &&
   appSource.includes("不得读取任何小组内部资料"));
 
+ok("跨项目资料共享必须显式授权并可撤销",
+  domainSource.includes("function shareProjectKnowledge") &&
+  domainSource.includes("function revokeProjectKnowledgeShare") &&
+  domainSource.includes("grant.targetProjectId === projectId && grant.status === \"active\"") &&
+  domainSource.includes('grant.status = "revoked"'));
+ok("跨项目共享 UI 提供授权和撤销入口",
+  v2Source.includes("授权共享到项目") &&
+  v2Source.includes("撤销授权") &&
+  v2Source.includes("shareProjectKnowledge") &&
+  v2Source.includes("revokeProjectKnowledgeShare"));
+ok("跨项目引用显示来源且不可直接编辑",
+  v2Source.includes("sharedFromProjectId") &&
+  v2Source.includes("if (!item.sharedFromProjectId)"));
+
 ok("项目任务执行记录持久化并限制项目/小组范围",
   domainSource.includes("function recordProjectTaskRun") &&
   domainSource.includes("function getProjectTaskRuns") &&
