@@ -633,7 +633,7 @@ function renderModelCatalog() {
     </div>
     <div class="v2-card">
       <h3>把模型关联到账号</h3>
-      <p class="hint">一个账号可以关联多个模型；同一个模型也可以关联多个账号。账号是登录/额度身份，模型档案是能力标签归属。</p>
+      <p class="hint">一个账号可以关联多个模型；同一个模型也可以关联多个账号。账号是登录/额度身份，模型档案是能力标签归属。注意：当前版本先保存模型档案和账号关联；任务执行仍使用账号默认模型，按项目成员选择具体模型的派活调度尚未接入。</p>
       <div class="v2-row">
         <select id="model-bind-account">${accounts.map(a => `<option value="${esc(a.id)}">${esc(a.nickname || a.code || a.id)} · ${esc(a.platform || "未知入口")}</option>`).join("")}</select>
         <select id="model-bind-version">${models.map(m => `<option value="${esc(m.id)}">${esc(m.vendor || "未知厂商")} / ${esc(m.modelId)} / ${esc(m.version || "unknown")}</option>`).join("")}</select>
