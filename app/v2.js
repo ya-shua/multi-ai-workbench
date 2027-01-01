@@ -54,6 +54,9 @@ if (!state.realDataCleanupV1) {
   state.schedule.lastAutoSigninDate = "";
   state.schedule.signinEnabled = false;
   state.settings.phoneReminderEnabled = false;
+  state.settings.followProxy = false;
+  state.settings.proxyDetected = false;
+  state.settings.proxyAddr = "";
   state.phonePaired = false;
   state.devices.phoneOnline = false;
   state.quotaLedger = [];
