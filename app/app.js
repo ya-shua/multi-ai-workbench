@@ -477,6 +477,12 @@ function channels() {
     list.push({ id: channel.id, name: project.name + " · " + group.name, projectId: project.id, groupId: group.id,
       color: "linear-gradient(135deg,#4a7a96,#7fb3cc)", members: "项目专属群聊 · " + group.name });
   }
+  for (const channel of (state.channels || []).filter((c) => c && c.source === "project-overview" && c.projectId && !c.groupId)) {
+    const project = (state.projects || []).find((p) => p.id === channel.projectId);
+    if (!project) continue;
+    list.push({ id: channel.id, name: project.name + " · 项目总群", projectId: project.id, projectWide: true,
+      color: "linear-gradient(135deg,#356c82,#4f9aaf)", members: "项目整合频道 · 只读取正式提交成果" });
+  }
   normalizePins(state);
   for (const accId of state.privateChats) {
     const a = byId(accId); if (!a) continue;
@@ -840,7 +846,9 @@ async function runTask(task) {
   if (running) { say("all", "", `上一个任务还在跑，「${task}」已排队，监工汇报完自动接着干。`, { sys: true });
     return new Promise((resolve) => taskQueue.push({ task, resolve })); }
   const activeProjectChannel = channels().find((item) => item.id === current && item.projectId && item.groupId);
-  if (activeProjectChannel) return runProjectChannelTask(task, activeProjectChannel);
+  if (activeProjectChannel) return activeProjectChannel.groupId
+    ? runProjectChannelTask(task, activeProjectChannel)
+    : runProjectIntegrationTask(task, activeProjectChannel);
   const ready = state.accounts.filter(usable);
   say("all", "你", task, { me: true });
   if (!ready.length) {
