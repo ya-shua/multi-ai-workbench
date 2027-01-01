@@ -31,6 +31,7 @@ const D = defaults();
 for (const k of Object.keys(D)) if (state[k] === undefined) state[k] = D[k];
 for (const k of Object.keys(D.settings)) if (state.settings[k] === undefined) state.settings[k] = D.settings[k];
 for (const k of Object.keys(D.schedule)) if (state.schedule[k] === undefined) state.schedule[k] = D.schedule[k];
+if (!Array.isArray(state.adapters)) state.adapters = [];
 state.devices ||= D.devices;
 for (const k of Object.keys(D.devices)) if (state.devices[k] === undefined) state.devices[k] = D.devices[k];
 state.signinQueue ||= [];
