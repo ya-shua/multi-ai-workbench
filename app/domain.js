@@ -222,6 +222,15 @@
     member.accessRouteId = route.id;
     return { member, account, model, route };
   }
+  function resolveProjectMemberBinding(state, accountId, groupId, projectId) {
+    const matches = arr(state.projectMembers).filter((m) =>
+      m.accountId === accountId && m.groupId === groupId &&
+      (!projectId || m.projectId === projectId) && m.status !== "disabled");
+    if (matches.length > 1) return { status: "ambiguous", members: matches, modelVersionId: null };
+    if (!matches.length) return { status: "missing", members: [], modelVersionId: null };
+    return { status: "unique", members: matches, modelVersionId: matches[0].modelVersionId || null };
+  }
+
   function removeAccountBindings(state, accountId) {
     for (const key of ["accessRoutes", "projectMembers", "sessions", "runtimeInstances"]) {
       state[key] = arr(state[key]).filter((item) =>
@@ -230,7 +239,7 @@
     state.accounts = arr(state.accounts).filter((a) => a.id !== accountId);
   }
 
-  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, removeAccountBindings };
+  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, removeAccountBindings };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.WorkbenchDomain = api;
 })(typeof window !== "undefined" ? window : globalThis);
