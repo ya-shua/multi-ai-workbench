@@ -786,7 +786,8 @@ async function runTask(task) {
         : "收到，我一个人干。");
       for (const w of workers) {
         const text = await speak(w, "all",
-          `任务：「${task}」。你的角色是${w.role}，直接给出你的成果或看法，简洁能落地。`);
+          `任务：「${task}」。你的角色是${w.role}，直接给出你的成果或看法，简洁能落地。`,
+          { modelVersionId: memberModelVersionId(w.id, state.org.id) });
         if (text) results.push(`【${w.nickname}（${w.role}）】\n${text}`);
         else hung.push(w.nickname);
       }
@@ -794,9 +795,11 @@ async function runTask(task) {
     let summary = null;
     if (results.length) {
       summary = await speak(head, "all",
-        `任务：「${task}」。成员成果如下，汇总成最终交付：结论先行，合并重复，指出分歧和下一步。\n${results.join("\n\n").slice(0, 8000)}`);
+        `任务：「${task}」。成员成果如下，汇总成最终交付：结论先行，合并重复，指出分歧和下一步。\n${results.join("\n\n").slice(0, 8000)}`,
+        { modelVersionId: memberModelVersionId(head.id, state.org.id) });
     } else if (ready.length === 1) {
-      summary = await speak(head, "all", `任务：「${task}」。直接给出完整成果。`);
+      summary = await speak(head, "all", `任务：「${task}」。直接给出完整成果。`,
+        { modelVersionId: memberModelVersionId(head.id, state.org.id) });
     }
     const completed = !!summary && hung.length === 0;
     const partial = !!summary || results.length > 0;
