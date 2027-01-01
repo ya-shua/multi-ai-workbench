@@ -26,6 +26,8 @@ jobs:
           node --check app/memory.js
       - name: 记忆库 v5 冲突回归测试
         run: node scripts/test-memory-v5.mjs
+      - name: 数据备份与保存失败提醒回归测试
+        run: node scripts/test-backup-safety.mjs
       - name: 桌面 API 请求桥接测试
         run: node scripts/test-api-bridge.mjs
       - name: 项目隐私与完整性审计
