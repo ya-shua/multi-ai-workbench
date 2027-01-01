@@ -60,7 +60,7 @@ function loadState() {
           const sanitizeOrg = (node, depth = 0) => {
             if (!node || typeof node !== "object" || Array.isArray(node)) return emptyOrg();
             node.id = typeof node.id === "string" ? node.id : (depth === 0 ? "root" : "group-" + depth);
-            node.name = typeof node.name === "string" ? node.name : (depth === 0 ? "监工（头）" : "未命名小组");
+            node.name = typeof node.name === "string" ? node.name : (depth === 0 ? "项目组织" : "未命名小组");
             node.leaderId = typeof node.leaderId === "string" ? node.leaderId : null;
             node.memberIds = Array.isArray(node.memberIds) ? node.memberIds.filter((id) => typeof id === "string") : [];
             node.children = Array.isArray(node.children) ? node.children.map((child) => sanitizeOrg(child, depth + 1)) : [];
