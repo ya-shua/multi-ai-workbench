@@ -25,7 +25,8 @@ assert.equal(state.projects.length, 1);
 assert.equal(state.projectMembers.length, 1);
 assert.equal(state.projectMembers[0].roleId != null, true);
 assert.equal(state.groups.length, 1, "旧组织应迁移成项目小组");
-assert.equal(state.channels.length, 1, "旧小组应保留独立群聊入口");
+assert.equal(state.channels.length, 2, "旧小组应保留群聊入口并增加项目总群");
+assert.ok(state.channels.some(channel => channel.source === "project-overview" && !channel.groupId));
 
 // 同一账号可以关联多个具体模型；同一模型可被多个账号使用。
 const linked = linkModelToAccount(state, "a2", {
@@ -80,7 +81,8 @@ assert.equal(resolveProjectMemberBinding(state, "a1", groupB.id, projectB.id).st
 const workspaceB = getProjectWorkspace(state, projectB.id);
 assert.equal(workspaceB.groups.length, 1);
 assert.equal(workspaceB.members.length, 2);
-assert.equal(workspaceB.channels.length, 1);
+assert.equal(workspaceB.channels.length, 2, "新项目应有项目总群和独立小组群聊");
+assert.ok(workspaceB.channels.some(channel => channel.source === "project-overview" && !channel.groupId));
 assert.equal(workspaceB.artifacts.length, 0);
 const workspaceA = getProjectWorkspace(state, "project-default");
 assert.equal(workspaceA.groups.some(g => g.id === groupB.id), false,
