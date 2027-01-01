@@ -784,7 +784,7 @@ function renderLedger() {
     </div><p class="hint">这里只显示用户确认并录入的记录，不会自动估算或伪造到账。</p>`
       : '<p class="hint">暂无真实额度领取/消耗记录。平台额度查询和自动签到尚未接入。</p>'}</div>
     ${sectionTitle("领取记录")}<div class="v2-card">
-    <div class="log-list">${(state.ledgerLog || []).slice(0, 40).map(esc).join("\\n") || "暂无真实签到记录。"}</div></div>`;
+    <div class="log-list">${(state.ledgerLog || []).slice(0, 40).map(esc).join("\n") || "暂无真实签到记录。"}</div></div>`;
 }
 function renderFiles() {
   $2("#more-body").innerHTML = `
