@@ -22,8 +22,8 @@ console.log("数据备份与保存失败提醒检查通过");
 
 assert.match(app, /async function importWorkbenchBackup\(file\)/);
 assert.match(app, /payload\?\.format !== "multi-ai-workbench-backup"/);
-assert.match(app, /const previousState = state;[\\s\\S]*?state = previousState;/);
+assert.ok(app.includes("const previousState = state;") && app.includes("state = previousState;"));
 assert.match(app, /apiKey: local && local\.platform === account\.platform \? \(local\.apiKey \|\| ""\) : ""/);
 assert.match(app, /proxy: ""/);
 assert.match(html, /id="btn-import-backup"/);
-assert.match(html, /id="backup-file-input" type="file" accept="application\\/json,\\.json" hidden/);
+assert.ok(html.includes('id="backup-file-input" type="file" accept="application/json,.json" hidden'));
