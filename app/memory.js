@@ -117,10 +117,12 @@
         ? (!expected || current.id !== expected.id || (current.version || 1) !== expected.version)
         : !!expected;
       if (changed) {
-        p.comparison.old = current ? { id: current.id, version: current.version || 1,
+        // Keep the original expected version immutable. Refreshing it here would
+        // let a second click approve stale content over the newer active entry.
+        p.comparison.current = current ? { id: current.id, version: current.version || 1,
           content: current.content, source: current.source, ts: current.ts } : null;
-        p.reasons = ["冲突期间旧版本已变化，请重新核对最新对比后再批准"];
-        return { status: "冲突已变化，需重新核对", entry: p, comparison: p.comparison };
+        p.reasons = ["冲突期间旧版本已变化：请驳回此提案，再基于当前版本重新提议；旧提案不能再次批准"];
+        return { status: "冲突已变化，需驳回并重新提议", entry: p, comparison: p.comparison };
       }
     }
     db.pending.splice(i, 1);
@@ -293,7 +295,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     <div class="v2-card"><h3>待审区（人只批这里）</h3>
       ${db.pending.map((p) => `<div class="mem-pending"><p>${esc(p.group)}·${esc(p.topic)}：${esc(p.content)}
         <span class="hint">${esc((p.reasons || []).join("；"))}</span></p>
-        ${p.comparison ? `<div class="hint"><b>冲突对比（批准后才替换）</b><p>旧版 v${p.comparison.old?.version || "已删除"}：${esc(p.comparison.old?.content || "当前旧版已不存在")}</p><p>新版：${esc(p.comparison.proposed.content)}</p></div>` : ""}
+        ${p.comparison ? `<div class="hint"><b>冲突对比（批准后才替换）</b><p>提案依据的旧版 v${p.comparison.old?.version || "已删除"}：${esc(p.comparison.old?.content || "当前旧版已不存在")}</p>${p.comparison.current ? `<p>当前生效版 v${p.comparison.current.version}：${esc(p.comparison.current.content)}</p>` : ""}<p>待审新版：${esc(p.comparison.proposed.content)}</p></div>` : ""}
         <button data-mem-approve="${p.id}">批准</button><button data-mem-reject="${p.id}">驳回</button></div>`).join("") || '<p class="hint">空</p>'}
     </div>
     <div class="v2-card"><h3>生效条目</h3><div id="mem-list">
