@@ -780,6 +780,11 @@ async function runProjectChannelTask(task, channel) {
   say(channelId, "你", task, { me: true });
   if (!available.length) {
     const report = "项目任务未执行：当前小组没有通过真实连通验证的可用成员。请检查成员账号、API 配置和测试状态。";
+    window.WorkbenchDomain.recordProjectTaskRun(state, {
+      projectId: channel.projectId, groupId: channel.groupId, channelId,
+      task, status: "failed", report, memberIds: allMembers.map(m => m.id)
+    });
+    saveState();
     say(channelId, "监工", report, { sys: true });
     $("#task-card").textContent = "任务：" + task + "\n状态：未执行（项目组无可用成员）";
     running = false;
@@ -831,14 +836,20 @@ async function runProjectChannelTask(task, channel) {
     $("#task-card").textContent = "项目任务：" + task + "\n状态：" + status;
     if (partial) {
       state.sharedArtifacts ||= [];
-      state.sharedArtifacts.unshift({
+      const artifact = {
         id: "artifact-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
         projectId: channel.projectId, groupId: channel.groupId, task,
         name: String(task).replace(/[\\/:*?"<>|]/g, " ").trim().slice(0, 48) + "-小组成果.md",
         content: report, status: "draft", createdAt: new Date().toISOString(),
         createdByMemberId: coordinator.member.id
-      });
+      };
+      state.sharedArtifacts.unshift(artifact);
       state.sharedArtifacts = state.sharedArtifacts.slice(0, 200);
+      window.WorkbenchDomain.recordProjectTaskRun(state, {
+        projectId: channel.projectId, groupId: channel.groupId, channelId,
+        task, status: completed ? "completed" : partial ? "partial" : "failed",
+        report, memberIds: available.map(x => x.member.id), sourceArtifactIds: [artifact.id]
+      });
       saveState();
       say(channelId, "监工", "本组成果已保存为待提交草稿。只有本组组长/负责人正式提交后，才会进入项目共享成果区供整合使用。");
     }
@@ -861,6 +872,11 @@ async function runProjectIntegrationTask(task, channel) {
   say(channel.id, "你", task, { me: true });
   if (!submitted.length) {
     const report = "项目整合暂未执行：还没有任何小组正式提交成果。草稿和小组内部聊天不会被整合频道读取。";
+    window.WorkbenchDomain.recordProjectTaskRun(state, {
+      projectId: channel.projectId, channelId: channel.id,
+      task, status: "waiting", report
+    });
+    saveState();
     say(channel.id, "监工", report, { sys: true });
     $("#task-card").textContent = "项目整合：" + task + "\n状态：等待小组正式提交";
     running = false;
@@ -876,6 +892,12 @@ async function runProjectIntegrationTask(task, channel) {
     const integrator = candidates.find((entry) => /(整合|项目经理|总负责人|负责人|leader|组长)/i.test(entry.role?.name || "")) || candidates[0];
     if (!integrator) {
       const report = "项目整合未执行：项目内没有通过真实连通验证的可用整合成员。";
+      window.WorkbenchDomain.recordProjectTaskRun(state, {
+        projectId: channel.projectId, channelId: channel.id,
+        task, status: "failed", report,
+        sourceArtifactIds: submitted.map(a => a.id)
+      });
+      saveState();
       say(channel.id, "监工", report, { sys: true });
       $("#task-card").textContent = "项目整合：" + task + "\n状态：没有可用整合成员";
       return report;
@@ -897,6 +919,12 @@ async function runProjectIntegrationTask(task, channel) {
     const report = answer
       ? "项目「" + workspace.project.name + "」整合报告：\n" + answer + "\n\n引用正式提交成果：" + submitted.map((a) => a.name || a.task || a.id).join("、")
       : "项目整合未完成：整合成员没有返回有效结果。";
+    window.WorkbenchDomain.recordProjectTaskRun(state, {
+      projectId: channel.projectId, channelId: channel.id,
+      task, status: answer ? "integration" : "failed", report,
+      memberIds: [integrator.member.id],
+      sourceArtifactIds: submitted.map(a => a.id)
+    });
     if (answer) {
       state.projectReports ||= [];
       state.projectReports.unshift({ id: "project-report-" + Date.now(), projectId: channel.projectId,
