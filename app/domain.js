@@ -236,7 +236,8 @@
       artifacts: arr(state.sharedArtifacts).filter((a) => a.projectId === projectId),
     };
   }
-\n  function linkModelToAccount(state, accountId, info, routeId) {
+
+  function linkModelToAccount(state, accountId, info, routeId) {
     migrateState(state);
     const account = state.accounts.find((a) => a.id === accountId);
     if (!account) throw new Error("账号不存在");
