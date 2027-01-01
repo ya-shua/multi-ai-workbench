@@ -46,7 +46,16 @@ function loadState() {
           const alive = new Set(s.accounts.map((a) => a.id));
           const clean = (n) => { if (n.leaderId && !alive.has(n.leaderId)) n.leaderId = null;
             n.memberIds = (n.memberIds || []).filter((id) => alive.has(id)); (n.children || []).forEach(clean); };
-          if (s.org) clean(s.org);
+          if (s.org) {
+            clean(s.org);
+            const seededGroupIds = new Set(["g-dev", "g-front", "g-back", "g-copy", "g-review"]);
+            const pruneEmptySeeds = (node) => {
+              node.children = (node.children || []).filter((child) =>
+                !(seededGroupIds.has(child.id) && !child.leaderId && !(child.memberIds || []).length));
+              node.children.forEach(pruneEmptySeeds);
+            };
+            pruneEmptySeeds(s.org);
+          }
           if (!s.org || !Array.isArray(s.org.children)) s.org = emptyOrg();
           normalizePins(s); return s;
         }
