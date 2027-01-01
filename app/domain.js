@@ -183,7 +183,60 @@
     return state;
   }
 
-  function linkModelToAccount(state, accountId, info, routeId) {
+
+  function createProject(state, name) {
+    migrateState(state);
+    const projectName = clean(name);
+    if (!projectName) throw new Error("项目名称不能为空");
+    const project = { id: stableId("project", projectName + "::" + Date.now()), name: projectName, status: "active", createdAt: new Date().toISOString() };
+    state.projects.push(project);
+    return project;
+  }
+  function createProjectGroup(state, projectId, name, parentId = null) {
+    migrateState(state);
+    if (!state.projects.some((p) => p.id === projectId)) throw new Error("项目不存在");
+    const groupName = clean(name);
+    if (!groupName) throw new Error("小组名称不能为空");
+    const parent = parentId ? state.groups.find((g) => g.id === parentId && g.projectId === projectId) : null;
+    if (parentId && !parent) throw new Error("上级小组不存在或不属于当前项目");
+    const group = { id: stableId("group", projectId + "::" + groupName + "::" + Date.now()), projectId, name: groupName, parentId: parent?.id || null, createdAt: new Date().toISOString() };
+    state.groups.push(group);
+    state.channels.push({ id: stableId("channel", group.id), projectId, groupId: group.id, name: groupName + "群聊", source: "project" });
+    return group;
+  }
+  function createProjectRole(state, projectId, name, description = "") {
+    migrateState(state);
+    if (!state.projects.some((p) => p.id === projectId)) throw new Error("项目不存在");
+    const roleName = clean(name);
+    if (!roleName) throw new Error("职位名称不能为空");
+    const role = { id: stableId("role", projectId + "::" + roleName + "::" + Date.now()), projectId, name: roleName, description: clean(description), source: "user" };
+    state.roles.push(role);
+    return role;
+  }
+  function assignProjectMember(state, projectId, groupId, accountId, roleId) {
+    migrateState(state);
+    if (!state.projects.some((p) => p.id === projectId)) throw new Error("项目不存在");
+    if (!state.groups.some((g) => g.id === groupId && g.projectId === projectId)) throw new Error("小组不存在或不属于当前项目");
+    if (!state.accounts.some((a) => a.id === accountId)) throw new Error("账号不存在");
+    if (!state.roles.some((r) => r.id === roleId && (r.projectId === projectId || (!r.projectId && projectId === "project-default")))) throw new Error("职位不存在或不属于当前项目");
+    const member = { id: stableId("member", projectId + "::" + groupId + "::" + accountId + "::" + roleId + "::" + Date.now()), projectId, groupId, accountId, roleId, modelVersionId: null, accessRouteId: null, sessionId: null, status: "active", source: "user" };
+    state.projectMembers.push(member);
+    return member;
+  }
+  function getProjectWorkspace(state, projectId) {
+    const project = arr(state.projects).find((p) => p.id === projectId);
+    if (!project) throw new Error("项目不存在");
+    const groups = arr(state.groups).filter((g) => g.projectId === projectId);
+    const groupIds = new Set(groups.map((g) => g.id));
+    return {
+      project, groups,
+      roles: arr(state.roles).filter((r) => r.projectId === projectId || (!r.projectId && projectId === "project-default")),
+      members: arr(state.projectMembers).filter((m) => m.projectId === projectId && groupIds.has(m.groupId)),
+      channels: arr(state.channels).filter((c) => c.projectId === projectId),
+      artifacts: arr(state.sharedArtifacts).filter((a) => a.projectId === projectId),
+    };
+  }
+\n  function linkModelToAccount(state, accountId, info, routeId) {
     migrateState(state);
     const account = state.accounts.find((a) => a.id === accountId);
     if (!account) throw new Error("账号不存在");
@@ -239,7 +292,7 @@
     state.accounts = arr(state.accounts).filter((a) => a.id !== accountId);
   }
 
-  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, removeAccountBindings };
+  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, removeAccountBindings };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.WorkbenchDomain = api;
 })(typeof window !== "undefined" ? window : globalThis);
