@@ -834,6 +834,7 @@ async function runProjectChannelTask(task, channel) {
       "本次任务只使用当前项目小组成员的真实 API 回复。";
     $("#report").textContent = report; $("#drawer").hidden = false; syncPanels();
     $("#task-card").textContent = "项目任务：" + task + "\n状态：" + status;
+    let artifactId = null;
     if (partial) {
       state.sharedArtifacts ||= [];
       const artifact = {
@@ -845,14 +846,16 @@ async function runProjectChannelTask(task, channel) {
       };
       state.sharedArtifacts.unshift(artifact);
       state.sharedArtifacts = state.sharedArtifacts.slice(0, 200);
-      window.WorkbenchDomain.recordProjectTaskRun(state, {
-        projectId: channel.projectId, groupId: channel.groupId, channelId,
-        task, status: completed ? "completed" : partial ? "partial" : "failed",
-        report, memberIds: available.map(x => x.member.id), sourceArtifactIds: [artifact.id]
-      });
-      saveState();
+      artifactId = artifact.id;
       say(channelId, "监工", "本组成果已保存为待提交草稿。只有本组组长/负责人正式提交后，才会进入项目共享成果区供整合使用。");
     }
+    window.WorkbenchDomain.recordProjectTaskRun(state, {
+      projectId: channel.projectId, groupId: channel.groupId, channelId,
+      task, status: completed ? "completed" : partial ? "partial" : "failed",
+      report, memberIds: available.map(x => x.member.id),
+      sourceArtifactIds: artifactId ? [artifactId] : []
+    });
+    saveState();
     refreshAll();
     return report;
   } finally {
