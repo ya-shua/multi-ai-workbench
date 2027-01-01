@@ -56,6 +56,23 @@ ok("项目总群任务正确进入整合器", appSource.includes("(item.groupId 
 ok("项目整合报告独立保存", appSource.includes("state.projectReports.unshift") && appSource.includes("sourceArtifactIds"));
 ok("项目页展示已保存整合报告", v2Source.includes("state.projectReports || []") && v2Source.includes("项目整合报告"));
 
+// 项目资料库的访问范围、发布门槛与版本历史
+const domainSource=read("app/domain.js");
+ok("项目资料保存带项目/小组/访问范围/可信度元数据",
+  domainSource.includes("function saveProjectKnowledge") &&
+  domainSource.includes("projectId,") && domainSource.includes("confidence:") &&
+  domainSource.includes("verification:"));
+ok("项目资料查询严格过滤项目与小组",
+  domainSource.includes("function getProjectKnowledge") &&
+  domainSource.includes('item.access === "project"') &&
+  domainSource.includes('item.access === "group" && item.groupId === groupId'));
+ok("跨组共享需要组长正式发布",
+  domainSource.includes("function publishProjectKnowledge") &&
+  domainSource.includes("只有该小组的组长或负责人职位可以发布项目共享资料"));
+ok("项目资料修改和发布保留历史版本",
+  domainSource.includes("state.projectKnowledgeHistory.push") &&
+  domainSource.includes("version: (record.version || 0) + 1"));
+
 // 6 gitignore
 const gi=read(".gitignore");
 ok(".gitignore 排除预览/zip/env/key", gi.includes("预览.html")&&gi.includes("*.zip")&&gi.includes("*.env")&&gi.includes("*.key"));
