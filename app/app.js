@@ -850,7 +850,7 @@ $("#pool-form").onsubmit = async (e) => {
   say("all", "", `新账号 ${displayName(acc)} 已加入，正在真发测试请求验证连通…`, { sys: true });
   try {
     const r = await window.WorkbenchAPI.testConnection(acc);
-    acc.usage.calls++; if (r.usage) acc.usage.total += r.usage.total;
+    acc.usage.calls++; if (r.usage) { acc.usage.prompt += r.usage.prompt; acc.usage.completion += r.usage.completion; acc.usage.total += r.usage.total; }
     acc.lastTest = "✓ " + new Date().toLocaleString(); saveState(); renderPool(); refreshAll();
     say("all", "", `${displayName(acc)} ✓ 连通正常，模型回复「${r.text.slice(0, 40)}」。直接在总群发任务就能干活；想分工去「更多 → 组织」编组。`, { sys: true });
   } catch (err) {
