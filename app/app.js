@@ -213,9 +213,16 @@ const FOREIGN_PLATFORMS = ["Muse","GPT","Gemini","Grok","Claude","ChatGPT"];
 const isForeign = (a) => a && FOREIGN_PLATFORMS.some((p) => a.platform.includes(p));
 const proxyOk = (a) => !isForeign(a) || !!(a.proxy || (typeof state !== "undefined" && state.settings && (state.settings.followProxy && state.settings.proxyDetected)));
 const loggedOut = (a) => !!a && (a.mode || "account") === "account" && ["已掉线","登录过期","待登录","未验证登录"].includes(a.loginStatus);
-const usable = (a) => a && !a.disabled && window.WorkbenchAPI.isConfigured(a);
-const statusText = (a) => a.disabled ? "已停用" : window.WorkbenchAPI.isConfigured(a) ? `已配置 · 用量未获取 · 调用 ${a.usage?.calls || 0} 次`
-  : a.mode === "web" ? "网页账号（登录/签到用，绑Key才能进群干活）" : "未配置（填地址/模型/Key）";
+const apiVerified = (a) => !!a && typeof a.lastTest === "string" && a.lastTest.startsWith("✓ ");
+const usable = (a) => !!a && !a.disabled && window.WorkbenchAPI.isConfigured(a) && apiVerified(a);
+const statusText = (a) => {
+  if (!a) return "账号不存在";
+  if (a.disabled) return "已停用";
+  if (a.mode === "web" && !window.WorkbenchAPI.isConfigured(a)) return "网页账号（仅打开官网；未接入网页派活）";
+  if (!window.WorkbenchAPI.isConfigured(a)) return "未配置（填地址/模型/Key）";
+  if (!apiVerified(a)) return a.lastTest?.startsWith("✗ ") ? "测试失败（请修正配置后重测）" : "待测试（验证通过后才能派活）";
+  return `连通已验证 · 用量未获取 · 调用 ${a.usage?.calls || 0} 次`;
+};
 const displayName = (a) => a ? `${a.nickname}（${a.code}）` : "（账号已删除）";
 const hasKey = (a) => window.WorkbenchAPI.isConfigured(a);
 
@@ -513,6 +520,7 @@ async function speak(acc, channel, promptText) {
 function skipReason(a) {
   if (a.disabled) return "已停用";
   if (!window.WorkbenchAPI.isConfigured(a)) return "未配置";
+  if (!apiVerified(a)) return a.lastTest?.startsWith("✗ ") ? "测试失败" : "未验证";
   return "不可用";
 }
 function promptRelogin(a) { /* 账号模式未接入，无掉线概念 */ }
@@ -876,7 +884,7 @@ const PLATFORM_MODEL = { "豆包":"豆包 2.2 Pro", "DeepSeek":"DeepSeek V4 深�
 const quotaModel = (a) => a.modelName || a.model ||
   Object.entries(PLATFORM_MODEL).find(([k]) => a.platform.includes(k))?.[1] || "默认模型";
 let quotaSort = "percent-desc", quotaFilter = "all", quotaQuery = "", quotaSelectedId = null;
-const quotaStateOf = (a) => a.disabled ? "停用" : !window.WorkbenchAPI.isConfigured(a) ? "未配置" : a.quotaPercent == null ? "用量未获取" : a.quotaPercent <= 0 ? "额度为零（手动记录）" : "已配置";
+const quotaStateOf = (a) => a.disabled ? "停用" : !window.WorkbenchAPI.isConfigured(a) ? (a.mode === "web" ? "网页账号" : "未配置") : !apiVerified(a) ? (a.lastTest?.startsWith("✗ ") ? "测试失败" : "待测试") : a.quotaPercent == null ? "用量未获取" : a.quotaPercent <= 0 ? "额度为零（手动记录）" : "连通已验证";
 function quotaRow(a) {
   const tier = quotaTier(a), pinned = isPinned("accounts", a.id);
   const dot = usable(a) ? "on" : a.disabled || loggedOut(a) ? "off" : "warn";
