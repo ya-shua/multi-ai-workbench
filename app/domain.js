@@ -206,6 +206,22 @@
     return { account, route, model };
   }
 
+  function setProjectMemberModel(state, memberId, modelVersionId, routeId) {
+    migrateState(state);
+    const member = state.projectMembers.find((m) => m.id === memberId);
+    if (!member) throw new Error("项目成员不存在");
+    const account = state.accounts.find((a) => a.id === member.accountId);
+    if (!account) throw new Error("成员绑定的账号不存在");
+    const model = state.modelVersions.find((m) => m.id === modelVersionId);
+    if (!model || !arr(account.modelVersionIds).includes(model.id)) throw new Error("这个模型尚未关联到成员账号");
+    const route = (routeId && state.accessRoutes.find((r) => r.id === routeId && r.accountId === account.id)) ||
+      state.accessRoutes.find((r) => r.id === member.accessRouteId && r.accountId === account.id) ||
+      state.accessRoutes.find((r) => r.id === account.primaryAccessRouteId && r.accountId === account.id);
+    if (!route || !arr(route.modelVersionIds).includes(model.id)) throw new Error("当前接入入口没有关联这个模型");
+    member.modelVersionId = model.id;
+    member.accessRouteId = route.id;
+    return { member, account, model, route };
+  }
   function removeAccountBindings(state, accountId) {
     for (const key of ["accessRoutes", "projectMembers", "sessions", "runtimeInstances"]) {
       state[key] = arr(state[key]).filter((item) =>
@@ -214,7 +230,7 @@
     state.accounts = arr(state.accounts).filter((a) => a.id !== accountId);
   }
 
-  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, removeAccountBindings };
+  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, removeAccountBindings };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.WorkbenchDomain = api;
 })(typeof window !== "undefined" ? window : globalThis);
