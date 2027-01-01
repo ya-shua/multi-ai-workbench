@@ -886,6 +886,47 @@ function renderProjects() {
     }
     body.appendChild(panel);
 
+    const taskHistoryPanel = document.createElement("div");
+    taskHistoryPanel.className = "v2-card";
+    taskHistoryPanel.innerHTML = `
+      <h3>项目任务记录</h3>
+      <p class="hint">自动记录真实执行结果、失败/等待原因、参与成员和成果引用。小组记录只在所属项目内展示。</p>
+      <label>筛选范围
+        <select id="project-task-history-filter" class="v2-input">
+          <option value="">全部项目任务</option>
+          ${groups.map(g => `<option value="${esc(g.id)}">${esc(g.name)}任务</option>`).join("")}
+        </select>
+      </label>
+      <div id="project-task-history-list"></div>
+    `;
+    body.appendChild(taskHistoryPanel);
+    const taskHistoryFilter = taskHistoryPanel.querySelector("#project-task-history-filter");
+    const renderProjectTaskHistory = () => {
+      const groupId = taskHistoryFilter.value || null;
+      const runs = window.WorkbenchDomain.getProjectTaskRuns(state, selectedId, groupId);
+      const list = taskHistoryPanel.querySelector("#project-task-history-list");
+      list.innerHTML = "";
+      if (!runs.length) { list.innerHTML = '<p class="hint">暂无任务记录。执行项目群任务后会自动保留记录。</p>'; return; }
+      runs.forEach(run => {
+        const card = document.createElement("details");
+        card.className = "v2-row";
+        const summary = document.createElement("summary");
+        const group = groups.find(g => g.id === run.groupId);
+        const statusText = ({completed:"完成",partial:"部分完成",failed:"失败",waiting:"等待提交",integration:"项目整合"})[run.status] || run.status;
+        summary.textContent = (group ? group.name + " · " : "项目总群 · ") + run.task + " · " + statusText + " · " + new Date(run.createdAt).toLocaleString();
+        const report = document.createElement("pre");
+        report.style.whiteSpace = "pre-wrap";
+        report.textContent = run.report || "无详细报告";
+        const meta = document.createElement("p");
+        meta.className = "hint";
+        meta.textContent = "参与成员：" + (run.memberIds || []).join("、") + "；关联成果：" + (run.sourceArtifactIds || []).join("、");
+        card.append(summary, meta, report);
+        list.appendChild(card);
+      });
+    };
+    taskHistoryFilter.onchange = renderProjectTaskHistory;
+    renderProjectTaskHistory();
+
     const knowledgePanel = document.createElement("div");
     knowledgePanel.className = "v2-card";
     knowledgePanel.innerHTML = `
