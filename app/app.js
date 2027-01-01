@@ -21,24 +21,12 @@ function setQuotaPercent(a, v) { a.quotaPercent = clampPercent(v); a.quota = quo
 const quotaThreshold = () => clampPercent(state?.settings?.quotaAlertThreshold ?? 20);
 const quotaTier = (a) => a.disabled || a.quotaPercent == null ? "grey" : a.quotaPercent <= 0 ? "grey" : a.quotaPercent < quotaThreshold() ? "red" : a.quotaPercent < 50 ? "yellow" : "green";
 
-function demoOrg() {
-  return {
-    id: "root", name: "监工（头）", leaderId: "a1", memberIds: [],
-    children: [
-      { id: "g-dev", name: "研发部", leaderId: "a2", memberIds: [], children: [
-        { id: "g-front", name: "前端组", leaderId: "a3", memberIds: ["a3", "a4"], children: [] },
-        { id: "g-back", name: "后端组", leaderId: null, memberIds: ["a5", "a6"], children: [] },
-      ]},
-      { id: "g-copy", name: "文案组", leaderId: "a7", memberIds: ["a8", "a9"], children: [] },
-      { id: "g-review", name: "评审组", leaderId: null, memberIds: ["a10"], children: [] },
-    ],
-  };
+function emptyOrg() {
+  return { id: "root", name: "监工（头）", leaderId: null, memberIds: [], children: [] };
 }
-function demoState() {
-  // 真实版默认空号池：不塞假账号。组织骨架保留，成员等用户添加真账号后自己编组。
-  const org = demoOrg();
-  const strip = (n) => { n.leaderId = null; n.memberIds = []; (n.children||[]).forEach(strip); };
-  strip(org);
+function emptyState() {
+  // 新装只建立空工作区，不预置示例账号、部门、任务或聊天内容。
+  const org = emptyOrg();
   return { counters: {}, accounts: [], org,
     pinned: { convs: [], accounts: [], board: [] }, privateChats: [], dmHistory: {}, hiddenConvs: [] };
 }
@@ -59,13 +47,13 @@ function loadState() {
           const clean = (n) => { if (n.leaderId && !alive.has(n.leaderId)) n.leaderId = null;
             n.memberIds = (n.memberIds || []).filter((id) => alive.has(id)); (n.children || []).forEach(clean); };
           if (s.org) clean(s.org);
-          if (!s.org || !Array.isArray(s.org.children)) s.org = demoOrg();
+          if (!s.org || !Array.isArray(s.org.children)) s.org = emptyOrg();
           normalizePins(s); return s;
         }
       }
-    } catch (e) { /* 损坏则恢复演示数据 */ }
+    } catch (e) { /* 损坏数据跳过，最终建立空白工作区 */ }
   }
-  return demoState();
+  return emptyState();
 }
 let saveWarned = false;
 function saveState() {
@@ -797,17 +785,15 @@ async function signinAccount(acc, out) {
   }
   const opened = await openPlatformWindow(acc);
   if (!opened) return "打开失败";
-  acc.lastSignin = new Date().toLocaleString(); saveState(); renderPool();
-  const msg = kind === "auto-login"
-    ? `${displayName(acc)} 已打开平台窗口：${info.note}。登录后积分自动到账，请在窗口里确认余额（本软件不代点、不假报到账）。`
-    : `${displayName(acc)} 已打开平台窗口：${info.note}，请在窗口里手动点签到领取。`;
+  // 仅打开网页，不代表已签到；不写入签到时间或成功记录。
+  const msg = `${displayName(acc)} 已打开官方平台页面。${info?.note || "请以平台页面实际显示为准。"} 本软件不会代点签到，也不会记录为已签到。`;
   say("all", "", msg, { sys: true });
   return msg;
 }
 async function signinAll() {
   const webs = state.accounts.filter((a) => a.mode === "web" && !a.disabled);
   if (!webs.length) { alert("还没有网页账号。点「添加AI账号」选「网页账号模式」添加平台账号。"); return; }
-  say("all", "", `一键签到：共 ${webs.length} 个网页账号，逐个打开窗口（有签到的领、没签到的明说）。`, { sys: true });
+  say("all", "", `打开平台页面：共 ${webs.length} 个网页账号。请逐个查看平台是否有签到活动并自行操作；本软件不代点、不确认到账。`, { sys: true });
   for (const acc of webs) { await signinAccount(acc); await wait(1200); }
   refreshAll();
 }
@@ -861,7 +847,7 @@ $("#pool-form").onsubmit = async (e) => {
 };
 $("#btn-restore").onclick = () => {
   if (!confirm("清空本地数据？账号（含 Key）、组织、聊天记录都会删掉，不可恢复。")) return;
-  state = demoState(); saveState();
+  state = emptyState(); saveState();
   // 扩展字段（定时/看板/通知等）由 v2 模块初始化，整页重载保证状态完整，避免定时引擎拿到残缺状态
   location.reload();
 };
