@@ -113,7 +113,10 @@
     if (p.comparison) {
       const current = db.entries.find((e) => keyOf(e) === keyOf(p));
       const expected = p.comparison.old;
-      if (!current || !expected || current.id !== expected.id || (current.version || 1) !== expected.version) {
+      const changed = current
+        ? (!expected || current.id !== expected.id || (current.version || 1) !== expected.version)
+        : !!expected;
+      if (changed) {
         p.comparison.old = current ? { id: current.id, version: current.version || 1,
           content: current.content, source: current.source, ts: current.ts } : null;
         p.reasons = ["冲突期间旧版本已变化，请重新核对最新对比后再批准"];
