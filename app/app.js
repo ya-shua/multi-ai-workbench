@@ -4,8 +4,6 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const VERSION = "0.2.0";
 const STATE_KEY = "workbench-state-v3";
 const OLD_STATE_KEY = "workbench-state-v2";
-const QUOTA_LABEL = { available: "可用", low: "低额度", empty: "没额度" };
-const QUOTA_MIGRATE = { available: 80, low: 15, empty: 0 };
 const clampPercent = (v) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
 const quotaStatusOf = (pct) => pct == null ? "unknown" : pct <= 0 ? "empty" : pct < 20 ? "low" : "available";
 function normalizeQuota(a) {
