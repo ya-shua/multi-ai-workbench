@@ -73,6 +73,12 @@ ok("项目资料修改和发布保留历史版本",
   domainSource.includes("state.projectKnowledgeHistory.push") &&
   domainSource.includes("version: (record.version || 0) + 1"));
 
+ok("项目页面提供资料录入、分组查看和发布入口",
+  v2Source.includes("project-knowledge-form") &&
+  v2Source.includes("project-knowledge-view") &&
+  v2Source.includes("publishProjectKnowledge") &&
+  v2Source.includes("saveProjectKnowledge"));
+
 // 6 gitignore
 const gi=read(".gitignore");
 ok(".gitignore 排除预览/zip/env/key", gi.includes("预览.html")&&gi.includes("*.zip")&&gi.includes("*.env")&&gi.includes("*.key"));
