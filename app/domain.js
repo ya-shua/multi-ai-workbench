@@ -436,11 +436,12 @@
     if (item.projectId === targetProjectId) throw new Error("不能向资料所属项目重复授权");
     const member = state.projectMembers.find((m) =>
       m.id === submitterMemberId && m.projectId === item.projectId && m.status !== "disabled");
-    if (!member || (item.groupId && member.groupId !== item.groupId)) {
+    const groupScoped = item.access === "group";
+    if (!member || (groupScoped && member.groupId !== item.groupId)) {
       throw new Error("授权人不是资料所属范围内的有效成员");
     }
     const role = state.roles.find((r) => r.id === member.roleId);
-    const allowedRole = item.groupId
+    const allowedRole = groupScoped
       ? /(组长|负责人|项目经理|leader)/i.test(role?.name || "")
       : /(项目经理|总负责人|负责人|leader)/i.test(role?.name || "");
     if (!allowedRole) throw new Error("只有来源小组组长或项目负责人可以授权跨项目共享");
@@ -464,11 +465,12 @@
     const item = state.projectKnowledge.find((x) => x.id === grant.knowledgeId && x.projectId === grant.sourceProjectId);
     const member = state.projectMembers.find((m) =>
       m.id === submitterMemberId && m.projectId === grant.sourceProjectId && m.status !== "disabled");
-    if (!item || !member || (item.groupId && member.groupId !== item.groupId)) {
+    const groupScoped = item?.access === "group";
+    if (!item || !member || (groupScoped && member.groupId !== item.groupId)) {
       throw new Error("撤销人不是资料所属范围内的有效成员");
     }
     const role = state.roles.find((r) => r.id === member.roleId);
-    const allowedRole = item.groupId
+    const allowedRole = groupScoped
       ? /(组长|负责人|项目经理|leader)/i.test(role?.name || "")
       : /(项目经理|总负责人|负责人|leader)/i.test(role?.name || "");
     if (!allowedRole) throw new Error("只有来源小组组长或项目负责人可以撤销跨项目共享");
