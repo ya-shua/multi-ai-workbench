@@ -160,6 +160,10 @@ if(JSDOM){
   const rows=[...d.querySelectorAll(".quota-row .quota-row-pct")].map(e=>parseInt(e.textContent));
   ok("用量列表为空状态", rows.length===0);
   ok("XSS 转义 esc", ev(`esc('<img src=x onerror=1>')`).includes("&lt;img"));
+  ok("未验证的 API 账号不能进入群聊", !ev("usable({disabled:false,mode:'key',apiBase:'https://api.example.test/v1',model:'test',apiKey:'test-key',lastTest:''})"));
+  ok("API 测试失败的账号不能进入群聊", !ev("usable({disabled:false,mode:'key',apiBase:'https://api.example.test/v1',model:'test',apiKey:'test-key',lastTest:'✗ HTTP 401'})"));
+  ok("真实连通测试通过后账号才可派活", ev("usable({disabled:false,mode:'key',apiBase:'https://api.example.test/v1',model:'test',apiKey:'test-key',lastTest:'✓ 已验证'})"));
+  ok("修改 API 配置会清除旧验证", all.includes('acc.lastTest = ""'));
   ok("网页平台含智谱清言签到", ev("!!window.WorkbenchAPI.WEB_PLATFORMS['智谱清言']"));
   ok("置顶函数可用", ev("typeof togglePin==='function' && typeof isPinned==='function'"));
   ok("私聊函数可用", ev("typeof openPrivateChat==='function'"));
