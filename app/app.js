@@ -842,6 +842,66 @@ async function runProjectChannelTask(task, channel) {
     if (next) setTimeout(() => runTask(next.task).then(next.resolve), 300);
   }
 }
+async function runProjectIntegrationTask(task, channel) {
+  running = true;
+  const workspace = window.WorkbenchDomain.getProjectWorkspace(state, channel.projectId);
+  const submitted = workspace.artifacts || [];
+  say(channel.id, "你", task, { me: true });
+  if (!submitted.length) {
+    const report = "项目整合暂未执行：还没有任何小组正式提交成果。草稿和小组内部聊天不会被整合频道读取。";
+    say(channel.id, "监工", report, { sys: true });
+    $("#task-card").textContent = "项目整合：" + task + "\n状态：等待小组正式提交";
+    running = false;
+    const next = taskQueue.shift();
+    if (next) setTimeout(() => runTask(next.task).then(next.resolve), 300);
+    return report;
+  }
+  try {
+    const candidates = workspace.members.filter((m) => m.status !== "disabled").map((member) => ({
+      member, account: byId(member.accountId),
+      role: workspace.roles.find((r) => r.id === member.roleId)
+    })).filter((entry) => entry.account && usable(entry.account));
+    const integrator = candidates.find((entry) => /(整合|项目经理|总负责人|负责人|leader|组长)/i.test(entry.role?.name || "")) || candidates[0];
+    if (!integrator) {
+      const report = "项目整合未执行：项目内没有通过真实连通验证的可用整合成员。";
+      say(channel.id, "监工", report, { sys: true });
+      $("#task-card").textContent = "项目整合：" + task + "\n状态：没有可用整合成员";
+      return report;
+    }
+    const source = submitted.map((artifact, index) =>
+      "【正式成果 " + (index + 1) + "】" + (artifact.name || artifact.task || "小组成果") + "\n" +
+      String(artifact.content || "").slice(0, 3500)
+    ).join("\n\n").slice(0, 14000);
+    const roleName = integrator.role?.name || "项目整合成员";
+    $("#task-card").textContent = "项目整合：" + task + "\n状态：整合中…\n项目：" + workspace.project.name;
+    say(channel.id, "监工", "本次整合只读取当前项目已正式提交的 " + submitted.length + " 份成果，不读取草稿、未提交内容或其他项目资料。");
+    const answer = await speak(integrator.account, channel.id,
+      "你在项目「" + workspace.project.name + "」担任「" + roleName + "」。用户要求：" + task +
+      "。请只基于下面这些已正式提交的小组成果进行综合分析，指出一致结论、分歧、缺口和下一步；不得虚构未提交资料。\n\n" + source,
+      { modelVersionId: integrator.member.modelVersionId || null,
+        accessRouteId: integrator.member.accessRouteId || null, roleName });
+    const status = answer ? "已完成" : "未完成（调用失败）";
+    const report = answer
+      ? "项目「" + workspace.project.name + "」整合报告：\n" + answer + "\n\n引用正式提交成果：" + submitted.map((a) => a.name || a.task || a.id).join("、")
+      : "项目整合未完成：整合成员没有返回有效结果。";
+    if (answer) {
+      state.projectReports ||= [];
+      state.projectReports.unshift({ id: "project-report-" + Date.now(), projectId: channel.projectId,
+        task, content: report, sourceArtifactIds: submitted.map((a) => a.id),
+        createdAt: new Date().toISOString(), createdByMemberId: integrator.member.id });
+      state.projectReports = state.projectReports.slice(0, 100);
+      saveState();
+    }
+    $("#report").textContent = report; $("#drawer").hidden = false; syncPanels();
+    $("#task-card").textContent = "项目整合：" + task + "\n状态：" + status;
+    refreshAll();
+    return report;
+  } finally {
+    running = false;
+    const next = taskQueue.shift();
+    if (next) setTimeout(() => runTask(next.task).then(next.resolve), 300);
+  }
+}
 async function runTask(task) {
   if (running) { say("all", "", `上一个任务还在跑，「${task}」已排队，监工汇报完自动接着干。`, { sys: true });
     return new Promise((resolve) => taskQueue.push({ task, resolve })); }
