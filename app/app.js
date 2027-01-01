@@ -87,7 +87,8 @@ function saveState() {
 function exportWorkbenchBackup() {
   // 备份保留聊天、组织、任务和设置，但故意不导出 API Key，避免密钥落入普通文件。
   const snapshot = JSON.parse(JSON.stringify(state));
-  (snapshot.accounts || []).forEach((account) => { account.apiKey = ""; });
+  (snapshot.accounts || []).forEach((account) => { account.apiKey = ""; account.proxy = ""; });
+  if (snapshot.settings && typeof snapshot.settings.proxy === "string") snapshot.settings.proxy = "";
   const payload = {
     format: "multi-ai-workbench-backup",
     version: VERSION,
