@@ -24,6 +24,8 @@ jobs:
         run: node scripts/test-memory-v5.mjs
       - name: 桌面 API 请求桥接测试
         run: node scripts/test-api-bridge.mjs
+      - name: 项目隐私与完整性审计
+        run: node scripts/test-audit.mjs
       - name: 确认签到历史不会自动造假
         run: |
           ! grep -q "演示用近 6 天签到历史" app/v2.js
