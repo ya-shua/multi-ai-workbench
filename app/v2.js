@@ -987,7 +987,7 @@ function renderProjects() {
         details.append(title, meta, content);
         const historyItems = (state.projectKnowledgeHistory || []).filter(h => h.knowledgeId === item.id)
           .sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
-        if (historyItems.length) {
+        if (historyItems.length && !item.sharedFromProjectId) {
           const historyDetails = document.createElement("details");
           const historySummary = document.createElement("summary");
           historySummary.textContent = "历史版本（" + historyItems.length + "）";
