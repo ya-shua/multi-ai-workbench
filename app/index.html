@@ -159,7 +159,7 @@
 
 <dialog id="pool-dialog">
   <h2>添加 AI 账号</h2>
-  <p class="hint">三种添加方式：①网页账号——软件内打开平台窗口登录（每账号独立登录态可多开），是否有签到活动由平台页面决定，本软件不代点、不确认到账；②Key模式——填Key进群真干活（智谱Flash等有免费额度）；③本地Ollama免Key。Key只存本地。</p>
+  <p class="hint">三种添加方式：①网页账号——软件内打开平台页面登录；目前只负责打开网页，不读取网页内容，也不自动签到。②Key模式——填写服务商提供的 API 地址、模型名和 Key，真实调用接口；免费额度以服务商政策为准。③本地 Ollama——本机运行模型，免 API Key。Key 保存在本机浏览器存储中，目前尚未加密。</p>
   <input id="pool-search" placeholder="搜索昵称 / 编号 / 平台 / 角色">
   <form id="pool-form">
     <label>平台
@@ -179,10 +179,8 @@
     <label>角色<input name="role" placeholder="如 代码 / 文案 / 评审 / 组长"></label>
     <label>API 地址<input name="apiBase" placeholder="https://api.deepseek.com/v1"></label>
     <label>模型名<input name="model" placeholder="deepseek-chat"></label>
-    <label>API Key<input name="apiKey" type="password" placeholder="只存本地，不上传" autocomplete="off"></label>
-    <details class="fold"><summary>高级设置（代理，可选，桌面端转发待接入）</summary>
-    <label>代理地址（国外 AI 可选，自备）<input name="proxy" placeholder="http://127.0.0.1:7890"></label>
-    </details>
+    <label>API Key<input name="apiKey" type="password" placeholder="保存在本机，当前未加密" autocomplete="off"></label>
+    <p class="hint">按账号代理转发尚未接入；请先确保本机网络可以直接访问所填 API 地址。</p>
     <div class="row"><button class="primary" type="submit">添加并测试连通</button>
     <button type="button" id="pool-close">关闭</button></div>
   </form>
