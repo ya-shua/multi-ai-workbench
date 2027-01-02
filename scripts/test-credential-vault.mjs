@@ -60,6 +60,7 @@ const clearAt = app.indexOf("localStorage.removeItem(OLD_STATE_KEY)", persistAt)
 assert.ok(migrateAt >= 0 && persistAt > migrateAt && clearAt > persistAt,
   "旧明文只能在所有凭据写入并保存脱敏状态后清理");
 
+assert.match(app, /An unavailable OS vault should disable cloud calls, not prevent the local workspace from opening/);
 assert.match(app, /账号配置保存失败，未更改系统凭据/);
 assert.match(app, /系统凭据更新失败，已恢复原账号配置/);
 assert.match(app, /const replaceKey = nextMode === "key"/);
