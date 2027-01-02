@@ -219,7 +219,7 @@ const evidencedRun = updateProjectTaskRunEvidence(state, taskRun.id, {
 });
 assert.deepEqual(evidencedRun.evidence.files, ["docs/交付说明.md", "src/main.rs"]);
 assert.equal(evidencedRun.evidence.commitSha, "a1b2c3d4e5f6789012345678901234567890abcd");
-assert.equal(evidencedRun.evidence.verification, "用户记录，未自动验证文件或 Git 工作区",
+assert.equal(evidencedRun.evidence.verification, "用户手动记录，未自动验证文件或 Git 工作区",
   "不可把手动登记的路径或 commit 伪装成自动验证结果");
 const nativeEvidence = updateProjectTaskRunEvidence(state, taskRun.id, {
   files: ["src/main.rs"], changedFiles: ["src/main.rs"], verifiedFiles: ["src/main.rs"],
