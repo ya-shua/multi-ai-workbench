@@ -554,13 +554,16 @@
     const workspacePath = clean(data.workspacePath);
     const verifiedFiles = cleanList(data.verifiedFiles, "已核验文件");
     const nativeGit = data.source === "native-git";
+    const nativeFiles = data.source === "native-files";
     run.evidence = {
       files, changedFiles, verifiedFiles, commitSha: commitSha || null,
       branch: branch || null, workspacePath: workspacePath || null, note: note || null,
       recordedAt: new Date().toISOString(),
       verification: nativeGit
         ? "已通过桌面端原生 Git 命令读取；文件核验列表由本机文件系统读取（非签名证明）"
-        : "用户手动记录，未自动验证文件或 Git 工作区",
+        : nativeFiles
+          ? "已由桌面端原生文件系统读取所列文件；Git 分支与提交状态仍未自动验证"
+          : "用户手动记录，未自动验证文件或 Git 工作区",
     };
     return run;
   }
