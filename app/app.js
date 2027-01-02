@@ -1443,9 +1443,44 @@ $("#pool-form").onsubmit = async (e) => {
     say("all", "", `${displayName(acc)} ✗ 测试失败：${err.message} 账号已保留，点「API设置」改对再测。`, { sys: true });
   }
 };
-$("#btn-restore").onclick = () => {
-  if (!confirm("清空本地数据？账号（含 Key）、组织、聊天记录都会删掉，不可恢复。")) return;
-  state = emptyState(); saveState();
+$("#btn-restore").onclick = async () => {
+  if (!confirm("清空本地数据？账号、组织、聊天记录和本机系统密钥库中的 API Key 都会删除，不可恢复。建议先导出备份。")) return;
+  const previousState = state;
+  const invoke = window.__TAURI__?.core?.invoke;
+  const credentialAccounts = state.accounts.filter((account) => account.mode === "key" && account.credentialConfigured);
+  const deletedIds = [];
+  if (credentialAccounts.length && !invoke) {
+    alert("无法访问本机系统密钥库，未清空数据。请在桌面版中重试。");
+    return;
+  }
+  for (const account of credentialAccounts) {
+    try {
+      await invoke("delete_api_credential", { accountId: account.id });
+      deletedIds.push(account.id);
+    } catch (error) {
+      // Reflect any credentials already deleted before aborting so the UI never claims they still exist.
+      deletedIds.forEach((id) => {
+        const item = previousState.accounts.find((entry) => entry.id === id);
+        if (item) { item.credentialConfigured = false; item.lastTest = ""; }
+      });
+      saveState();
+      renderPool(); refreshAll();
+      alert("删除系统密钥库凭据失败，已停止清空。部分 Key 可能已删除，相关账号已标记为未配置。请检查系统凭据管理器后重试。");
+      return;
+    }
+  }
+  state = emptyState();
+  if (!saveState()) {
+    state = previousState;
+    deletedIds.forEach((id) => {
+      const item = state.accounts.find((entry) => entry.id === id);
+      if (item) { item.credentialConfigured = false; item.lastTest = ""; }
+    });
+    saveState();
+    renderPool(); refreshAll();
+    alert("本地数据清空失败，已恢复账号和工作数据；已删除的 Key 已标记为未配置，需要重新填写。");
+    return;
+  }
   // 扩展字段（定时/看板/通知等）由 v2 模块初始化，整页重载保证状态完整，避免定时引擎拿到残缺状态
   location.reload();
 };
