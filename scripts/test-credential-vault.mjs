@@ -14,6 +14,7 @@ assert.match(app, /hasEmbeddedCredentialUrl\(account\.proxy\)/);
 assert.match(app, /hasEmbeddedCredentialUrl\(safeState\.settings\.proxy\)/);
 assert.match(app, /set_api_credential/);
 assert.match(app, /api_credential_status/);
+assert.match(app, /if \(account\.mode === "key" && account\.apiBase\)/);
 assert.match(app, /apiUrl: item\.apiUrl/);
 assert.match(app, /apiUrl: nextBase/);
 assert.match(app, /isLoopbackApiUrl\(nextBase\)/);
