@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
-  migrateState, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, restoreProjectKnowledgeVersion, getProjectKnowledge, publishProjectKnowledge, recordProjectTaskRun, getProjectTaskRuns, shareProjectKnowledge, revokeProjectKnowledgeShare, removeAccountBindings
+  migrateState, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, restoreProjectKnowledgeVersion, getProjectKnowledge, publishProjectKnowledge, recordProjectTaskRun, updateProjectTaskRunEvidence, getProjectTaskRuns, shareProjectKnowledge, revokeProjectKnowledgeShare, removeAccountBindings
 } = require("../app/domain.js");
 
 const legacy = {
@@ -212,6 +212,20 @@ assert.equal(getProjectTaskRuns(state, projectB.id, null).some(x => x.id === tas
   "项目负责人可查看项目内任务记录");
 assert.equal(getProjectTaskRuns(state, "project-default", null).some(x => x.id === taskRun.id), false,
   "任务记录不得跨项目泄漏");
+const evidencedRun = updateProjectTaskRunEvidence(state, taskRun.id, {
+  files: ["docs/交付说明.md", "src/main.rs"],
+  changedFiles: ["src/main.rs"], commitSha: "a1b2c3d4e5f6789012345678901234567890abcd",
+  branch: "feature/task-evidence", note: "文件与提交由执行者核对后记录"
+});
+assert.deepEqual(evidencedRun.evidence.files, ["docs/交付说明.md", "src/main.rs"]);
+assert.equal(evidencedRun.evidence.commitSha, "a1b2c3d4e5f6789012345678901234567890abcd");
+assert.equal(evidencedRun.evidence.verification, "用户记录，未自动验证文件或 Git 工作区",
+  "不可把手动登记的路径或 commit 伪装成自动验证结果");
+assert.throws(() => updateProjectTaskRunEvidence(state, taskRun.id, {
+  commitSha: "not-a-real-sha"
+}), /Git commit 必须是 7 至 40 位十六进制 SHA/);
+assert.throws(() => updateProjectTaskRunEvidence(state, "missing-run", {}),
+  /项目任务记录不存在/);
 assert.throws(() => recordProjectTaskRun(state, {
   projectId: "project-default", groupId: groupB.id, task: "越权记录",
   status: "completed", report: "不允许"
