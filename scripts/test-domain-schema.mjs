@@ -229,6 +229,12 @@ const nativeEvidence = updateProjectTaskRunEvidence(state, taskRun.id, {
 assert.deepEqual(nativeEvidence.evidence.verifiedFiles, ["src/main.rs"]);
 assert.equal(nativeEvidence.evidence.verification.includes("桌面端原生 Git 命令"), true,
   "桌面端读取的 Git 证据应与手动录入明确区分");
+const nativeFileEvidence = updateProjectTaskRunEvidence(state, taskRun.id, {
+  files: ["src/main.rs"], verifiedFiles: ["src/main.rs"],
+  workspacePath: "/workspace/project", source: "native-files"
+});
+assert.equal(nativeFileEvidence.evidence.verification.includes("Git 分支与提交状态仍未自动验证"), true,
+  "只读取文件时不能误报已读取 Git 分支和提交状态");
 assert.throws(() => updateProjectTaskRunEvidence(state, taskRun.id, {
   commitSha: "not-a-real-sha"
 }), /Git commit 必须是 7 至 40 位十六进制 SHA/);
