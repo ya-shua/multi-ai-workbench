@@ -22,6 +22,7 @@ assert.match(app, /oldRaw = localStorage\.getItem\(OLD_STATE_KEY\)/);
 assert.match(app, /currentById\.get\(oldAccount\.id\)/);
 assert.match(app, /oldState\?\.accounts/);
 assert.match(app, /migratedIds\.has\(oldAccount\.id\)/);
+assert.match(app, /const oldApiUrl = typeof oldAccount\.apiBase === "string"/);
 assert.match(app, /localStorage\.removeItem\(OLD_STATE_KEY\)/);
 assert.match(app, /浏览器预览模式禁止保存或使用 API Key/);
 assert.doesNotMatch(app, /maskKey\(a\.apiKey\)/);
