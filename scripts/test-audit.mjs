@@ -160,6 +160,28 @@ ok("项目任务记录可关联交付文件与 Git 提交",
   v2Source.includes("Git commit SHA") &&
   v2Source.includes("updateProjectTaskRunEvidence(state, run.id, {") &&
   v2Source.includes("不会把手动登记误报为自动核验"));
+const nativeSource = read("src-tauri/src/lib.rs");
+const tauriCapabilities = JSON.parse(read("src-tauri/capabilities/default.json"));
+const tauriCargo = read("src-tauri/Cargo.toml");
+ok("桌面端提供原生 Git 状态读取命令",
+  nativeSource.includes("fn inspect_git_workspace") &&
+  nativeSource.includes('rev-parse", "--show-toplevel') &&
+  nativeSource.includes('status", "--short", "--branch') &&
+  nativeSource.includes('diff", "--name-only", "HEAD"'));
+ok("桌面端文件核验限制在选定 Git 工作区",
+  nativeSource.includes("fn read_workspace_text_file") &&
+  nativeSource.includes("path.starts_with(&root)") &&
+  nativeSource.includes("metadata.len() > 1_048_576") &&
+  nativeSource.includes("Component::ParentDir"));
+ok("原生文件夹选择器已注册并授权",
+  tauriCargo.includes('tauri-plugin-dialog = "2"') &&
+  nativeSource.includes(".plugin(tauri_plugin_dialog::init())") &&
+  tauriCapabilities.permissions.includes("dialog:allow-open"));
+ok("项目任务页可读取本机 Git 并核验文件",
+  v2Source.includes("选择本机 Git 工作区并读取状态") &&
+  v2Source.includes('invoke("inspect_git_workspace"') &&
+  v2Source.includes('invoke("read_workspace_text_file"') &&
+  v2Source.includes("文件核验"));
 
 // 6 gitignore
 const gi=read(".gitignore");
