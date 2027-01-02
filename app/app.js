@@ -125,7 +125,12 @@ function saveState() {
   if (!credentialVaultReady && legacyCredentials.length) return false;
   try {
     const safeState = JSON.parse(JSON.stringify(state));
-    (safeState.accounts || []).forEach((account) => { delete account.apiKey; });
+    (safeState.accounts || []).forEach((account) => {
+      delete account.apiKey;
+      if (hasEmbeddedCredentialUrl(account.apiBase)) account.apiBase = "";
+      if (hasEmbeddedCredentialUrl(account.proxy)) account.proxy = "";
+    });
+    if (safeState.settings && hasEmbeddedCredentialUrl(safeState.settings.proxy)) safeState.settings.proxy = "";
     localStorage.setItem(STATE_KEY, JSON.stringify(safeState));
     setStorageStatus(true);
     return true;
