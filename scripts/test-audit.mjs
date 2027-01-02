@@ -83,6 +83,14 @@ ok("跨组共享需要组长正式发布",
 ok("项目资料修改和发布保留历史版本",
   domainSource.includes("state.projectKnowledgeHistory.push") &&
   domainSource.includes("version: (record.version || 0) + 1"));
+ok("项目资料历史恢复生成新版本并保留当前权限",
+  domainSource.includes("function restoreProjectKnowledgeVersion") &&
+  domainSource.includes("groupId: item.groupId || null, access: item.access") &&
+  domainSource.includes("return saveProjectKnowledge(state"));
+ok("项目资料页面提供历史版本恢复入口",
+  v2Source.includes("恢复此版本") &&
+  v2Source.includes("restoreProjectKnowledgeVersion") &&
+  v2Source.includes("当前访问范围和共享权限会保持不变"));
 
 ok("项目页面提供资料录入、分组查看和发布入口",
   v2Source.includes("project-knowledge-form") &&
