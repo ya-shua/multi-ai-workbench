@@ -48,9 +48,9 @@ ok("项目派活只读取当前项目工作区成员", appSource.includes("getPr
 ok("同账号多职位按成员实例逐个派活", appSource.includes("x.member.id !== coordinator.member.id") && appSource.includes("entry.member.modelVersionId"));
 ok("项目成员模型调用使用成员接入入口", appSource.includes("accessRouteId: entry.member.accessRouteId") && appSource.includes("options.accessRouteId || acc.primaryAccessRouteId"));
 ok("项目页可按成员职位配置具体模型与接入入口",
-  v2Source.includes("data-project-member-model") &&
-  v2Source.includes("data-project-member-route") &&
-  v2Source.includes("data-project-member-binding-save") &&
+  v2Source.includes("modelSelect.dataset.projectMemberModel") &&
+  v2Source.includes("routeSelect.dataset.projectMemberRoute") &&
+  v2Source.includes("saveButton.dataset.projectMemberBindingSave") &&
   v2Source.includes("enabledRoutesFor(account, model.id)") &&
   v2Source.includes("setProjectMemberModel(") &&
   v2Source.includes("该职位的模型和接入入口已保存"));
