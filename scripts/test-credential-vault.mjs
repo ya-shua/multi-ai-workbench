@@ -38,6 +38,10 @@ assert.match(api, /a\.credentialConfigured === true/);
 
 assert.match(native, /async fn api_http_post_for_account/);
 assert.match(native, /credential_store::get_api_credential_for_request\(&id, &url\)/);
+assert.match(native, /NativeRequestApprovals/);
+assert.match(native, /Duration::from_secs\(300\)/);
+assert.match(native, /ensure_native_request_approval\(app, approvals, id\.clone\(\), origin\)\.await/);
+assert.match(native, /blocking_show\(\)/);
 assert.match(native, /redirect\(reqwest::redirect::Policy::none\(\)\)/);
 assert.doesNotMatch(native, /api_key: Option<String>/);
 assert.doesNotMatch(native, /async fn api_http_post\(/);
