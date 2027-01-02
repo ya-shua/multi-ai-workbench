@@ -16,37 +16,42 @@ const context = {
 };
 vm.runInNewContext(source, context);
 const api = context.window.WorkbenchAPI;
-assert.equal(api.isConfigured({ mode: "key", apiBase: "https://attacker.example/path/localhost", model: "m", apiKey: "" }), false);
+assert.equal(api.isConfigured({ mode: "key", apiBase: "https://attacker.example/path/localhost", model: "m", credentialConfigured: false }), false);
 
 const result = await api.callChat({
-  mode: "key",
+  id: "account-123", mode: "key", credentialConfigured: true,
   apiBase: "https://api.example.test/v1",
-  model: "test-model",
-  apiKey: "test-key-never-used-outside-this-test"
+  model: "test-model"
 }, [{ role: "user", content: "ping" }]);
 
 assert.equal(result.text, "native transport reply");
 assert.equal(result.usage.total, 5);
-assert.equal(captured.command, "api_http_post");
+assert.equal(captured.command, "api_http_post_for_account");
 assert.equal(captured.args.url, "https://api.example.test/v1/chat/completions");
-assert.equal(captured.args.apiKey, "test-key-never-used-outside-this-test");
+assert.equal(captured.args.accountId, "account-123");
+assert.equal("apiKey" in captured.args, false);
 assert.equal(captured.args.body.model, "test-model");
 assert.equal(captured.args.body.messages[0].content, "ping");
 
 // Local Ollama must use its native /api/chat endpoint and must not send an API key.
 captured = null;
 const local = await api.callChat({
-  mode: "local", apiBase: "http://localhost:11434", model: "qwen3:8b", apiKey: ""
+  id: "local-1", mode: "local", apiBase: "http://localhost:11434", model: "qwen3:8b"
 }, [{ role: "user", content: "hello" }]);
 assert.equal(captured.args.url, "http://localhost:11434/api/chat");
-assert.equal(captured.args.apiKey, null);
+assert.equal(captured.args.accountId, null);
 assert.equal(captured.args.body.stream, false);
 assert.equal(local.text, "ollama native reply");
 
 // No fallback/mock response is permitted when the desktop transport fails.
 context.window.__TAURI__.core.invoke = async () => { throw new Error("HTTP 401: invalid API key"); };
 await assert.rejects(() => api.callChat({
-  mode: "key", apiBase: "https://api.example.test/v1", model: "test-model", apiKey: "bad-key"
+  id: "account-123", mode: "key", credentialConfigured: true, apiBase: "https://api.example.test/v1", model: "test-model"
 }, [{ role: "user", content: "ping" }]), /HTTP 401/);
+
+// Browser preview must fail closed for key-backed accounts instead of using fetch/local storage.
+const browserContext = { window: {}, URL, AbortController, setTimeout, clearTimeout, console, fetch: async () => { throw new Error("fetch must not be called"); } };
+vm.runInNewContext(source, browserContext);
+await assert.rejects(() => browserContext.window.WorkbenchAPI.callChat({ id: "account-123", mode: "key", credentialConfigured: true, apiBase: "https://api.example.test/v1", model: "m" }, [{ role: "user", content: "ping" }]), /浏览器预览模式不允许使用或保存 API Key/);
 
 console.log("native API bridge tests passed");
