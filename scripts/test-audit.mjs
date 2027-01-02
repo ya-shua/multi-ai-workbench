@@ -153,6 +153,13 @@ ok("项目页面提供任务记录筛选和详情",
   v2Source.includes("project-task-history-filter") &&
   v2Source.includes("getProjectTaskRuns") &&
   v2Source.includes("项目任务记录"));
+ok("项目任务记录可关联交付文件与 Git 提交",
+  domainSource.includes("function updateProjectTaskRunEvidence") &&
+  domainSource.includes("Git commit 必须是 7 至 40 位十六进制 SHA") &&
+  v2Source.includes("交付文件路径（每行一项）") &&
+  v2Source.includes("Git commit SHA") &&
+  v2Source.includes("updateProjectTaskRunEvidence(state, run.id)") &&
+  v2Source.includes("不会把手动登记误报为自动核验"));
 
 // 6 gitignore
 const gi=read(".gitignore");
