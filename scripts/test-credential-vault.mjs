@@ -6,11 +6,11 @@ const [app, api, native, vault] = await Promise.all([
   read("app/app.js"), read("app/api.js"), read("src-tauri/src/lib.rs"), read("src-tauri/src/credential_store.rs")
 ]);
 
-assert.match(app, /function discardNewAccount\(accountId\)[\s\\S]*?removeAccountBindings\(state, accountId\)/);
-assert.match(app, /const acc = addAccount\(state, data, false\);[\s\\S]*?if \(!saveState\(\)\)[\s\\S]*?discardNewAccount\(acc\.id\)/);
-assert.match(app, /if \(!credentialInvoke\)[\s\\S]*?discardNewAccount\(acc\.id\)/);
+assert.match(app, /function discardNewAccount\(accountId\)[\s\S]*?removeAccountBindings\(state, accountId\)/);
+assert.match(app, /const acc = addAccount\(state, data, false\);[\s\S]*?if \(!saveState\(\)\)[\s\S]*?discardNewAccount\(acc\.id\)/);
+assert.match(app, /if \(!credentialInvoke\)[\s\S]*?discardNewAccount\(acc\.id\)/);
 assert.match(app, /catch \(error\) \{ discardNewAccount\(acc\.id\); alert\("系统安全凭据库写入失败/);
-assert.match(app, /discardNewAccount\(acc\.id\);[\s\\S]*?delete_api_credential/);
+assert.match(app, /discardNewAccount\(acc\.id\);[\s\S]*?delete_api_credential/);
 assert.match(app, /const \{ apiKey: _legacyApiKey, \.\.\.safeAccount \} = a/);
 assert.match(app, /const safeState = JSON\.parse\(JSON\.stringify\(state\)\)/);
 assert.match(app, /delete account\.apiKey/);
