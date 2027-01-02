@@ -108,15 +108,20 @@ fn inspect_git_workspace(workspace_path: String) -> Result<serde_json::Value, St
     }))
 }
 
-#[tauri::command]
-fn read_workspace_text_file(workspace_path: String, relative_path: String) -> Result<serde_json::Value, String> {
-    let root = canonical_git_root(&workspace_path)?;
-    let relative = std::path::Path::new(&relative_path);
+fn validate_workspace_relative_path(raw: &str) -> Result<std::path::PathBuf, String> {
+    let relative = std::path::Path::new(raw);
     if relative.as_os_str().is_empty() || relative.is_absolute() ||
         relative.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_))) {
         return Err("文件路径必须是工作区内的相对路径，不能包含 ..".into());
     }
-    let candidate = root.join(relative);
+    Ok(relative.to_path_buf())
+}
+
+#[tauri::command]
+fn read_workspace_text_file(workspace_path: String, relative_path: String) -> Result<serde_json::Value, String> {
+    let root = canonical_git_root(&workspace_path)?;
+    let relative = validate_workspace_relative_path(&relative_path)?;
+    let candidate = root.join(&relative);
     let path = candidate.canonicalize().map_err(|e| format!("无法读取文件: {e}"))?;
     if !path.starts_with(&root) || !path.is_file() {
         return Err("文件不在所选 Git 工作区内，或不是普通文件".into());
@@ -215,5 +220,13 @@ mod tests {
     fn rejects_credentials_and_non_http_schemes() {
         assert!(validate_api_url("https://user:pass@example.com/v1").is_err());
         assert!(validate_api_url("ftp://example.com/file").is_err());
+    }
+
+    #[test]
+    fn workspace_file_paths_must_be_relative_and_stay_inside_root() {
+        assert!(super::validate_workspace_relative_path("src/main.rs").is_ok());
+        assert!(super::validate_workspace_relative_path("").is_err());
+        assert!(super::validate_workspace_relative_path("../outside.txt").is_err());
+        assert!(super::validate_workspace_relative_path("/etc/passwd").is_err());
     }
 }
