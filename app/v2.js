@@ -837,6 +837,120 @@ function renderProjects() {
       };
       selectorRow.appendChild(overviewButton);
     }
+
+    // 在项目上下文中按“成员职位实例”配置模型与接入入口，避免同账号多职位互相覆盖。
+    const memberModelPanel = document.createElement("div");
+    memberModelPanel.className = "v2-card";
+    memberModelPanel.innerHTML = "<h3>项目成员模型与接入入口</h3><p class=\"hint\">每个职位单独设置实际调用的模型和接入入口。同一账号担任多个职位时，配置互不覆盖。这里只显示已关联到该账号、且已启用入口也关联了该型号的选项。</p>";
+    const activeProjectMembers = (workspace.members || []).filter(member => member.status !== "disabled");
+    const enabledRoutesFor = (account, modelId) => (state.accessRoutes || []).filter(route =>
+      route.accountId === account.id &&
+      (account.accessRouteIds || []).includes(route.id) &&
+      (route.modelVersionIds || []).includes(modelId));
+    if (!activeProjectMembers.length) {
+      const empty = document.createElement("p"); empty.className = "hint";
+      empty.textContent = "当前项目还没有启用的成员职位。先在上方分配 AI 账号和职位。";
+      memberModelPanel.appendChild(empty);
+    }
+    activeProjectMembers.forEach(member => {
+      const account = (state.accounts || []).find(item => item.id === member.accountId);
+      if (!account) return;
+      const group = groups.find(item => item.id === member.groupId);
+      const role = roles.find(item => item.id === member.roleId);
+      const modelChoices = (state.modelVersions || []).filter(model =>
+        (account.modelVersionIds || []).includes(model.id) && enabledRoutesFor(account, model.id).length);
+      const row = document.createElement("div");
+      row.className = "v2-row";
+      row.style.margin = "10px 0";
+      row.style.flexWrap = "wrap";
+      const identity = document.createElement("span");
+      identity.style.minWidth = "220px";
+      identity.textContent = (group?.name || "小组") + " · " +
+        (account.nickname || account.code || account.id) + " · " + (role?.name || "成员");
+      const modelSelect = document.createElement("select");
+      modelSelect.dataset.projectMemberModel = member.id;
+      const defaultModel = document.createElement("option");
+      defaultModel.value = "";
+      defaultModel.textContent = "使用账号默认模型";
+      modelSelect.appendChild(defaultModel);
+      modelChoices.forEach(model => {
+        const option = document.createElement("option");
+        option.value = model.id;
+        option.textContent = [model.vendor || "未知厂商", model.modelId, model.version || "unknown"].join(" / ");
+        modelSelect.appendChild(option);
+      });
+      modelSelect.value = modelChoices.some(model => model.id === member.modelVersionId)
+        ? member.modelVersionId : "";
+      const routeSelect = document.createElement("select");
+      routeSelect.dataset.projectMemberRoute = member.id;
+      const fillMemberRoutes = () => {
+        routeSelect.replaceChildren();
+        const modelId = modelSelect.value;
+        if (!modelId) {
+          const option = document.createElement("option");
+          option.value = ""; option.textContent = "使用账号默认接入入口";
+          routeSelect.appendChild(option);
+          routeSelect.disabled = true;
+          return;
+        }
+        const routes = enabledRoutesFor(account, modelId);
+        if (!routes.length) {
+          const option = document.createElement("option");
+          option.value = ""; option.textContent = "没有已启用且关联此模型的入口";
+          routeSelect.appendChild(option);
+          routeSelect.disabled = true;
+          return;
+        }
+        routes.forEach(route => {
+          const option = document.createElement("option");
+          option.value = route.id;
+          option.textContent = [route.providerId || account.platform || "接入入口", route.endpoint || route.kind || "未注明地址"].join(" · ");
+          routeSelect.appendChild(option);
+        });
+        routeSelect.disabled = false;
+        const preferred = routes.some(route => route.id === member.accessRouteId)
+          ? member.accessRouteId
+          : routes.some(route => route.id === account.primaryAccessRouteId)
+            ? account.primaryAccessRouteId : routes[0].id;
+        routeSelect.value = preferred;
+      };
+      fillMemberRoutes();
+      modelSelect.onchange = fillMemberRoutes;
+      const saveButton = document.createElement("button");
+      saveButton.type = "button";
+      saveButton.dataset.projectMemberBindingSave = member.id;
+      saveButton.textContent = "保存此职位配置";
+      saveButton.onclick = () => {
+        try {
+          const currentMember = (state.projectMembers || []).find(item =>
+            item.id === member.id && item.projectId === selectedId);
+          if (!currentMember) throw new Error("项目成员不存在或已移出当前项目");
+          if (modelSelect.value) {
+            if (!routeSelect.value) throw new Error("这个模型没有可用接入入口，不能保存");
+            window.WorkbenchDomain.setProjectMemberModel(
+              state, currentMember.id, modelSelect.value, routeSelect.value
+            );
+          } else {
+            currentMember.modelVersionId = null;
+            currentMember.accessRouteId =
+              (account.accessRouteIds || []).includes(account.primaryAccessRouteId)
+                ? account.primaryAccessRouteId : (account.accessRouteIds || [])[0] || null;
+          }
+          saveState(); renderProjects();
+          notify(modelSelect.value ? "该职位的模型和接入入口已保存。" : "该职位已恢复使用账号默认模型与入口。");
+        } catch (error) { notify("保存失败：" + error.message); }
+      };
+      row.append(identity, modelSelect, routeSelect, saveButton);
+      memberModelPanel.appendChild(row);
+      if (!modelChoices.length) {
+        const hint = document.createElement("p");
+        hint.className = "hint";
+        hint.textContent = "这个账号暂无可选的已关联型号/入口。请先在“模型档案”把精确模型 ID 关联到该账号及其接入入口。";
+        memberModelPanel.appendChild(hint);
+      }
+    });
+    body.appendChild(memberModelPanel);
+
     const panel = document.createElement("div");
     panel.className = "v2-card";
     panel.innerHTML = "<h3>成果提交与项目共享</h3><p class=\"hint\">小组成果草稿默认仅留在本组。只有组长/负责人正式提交后，才会进入当前项目共享成果区。</p>";
