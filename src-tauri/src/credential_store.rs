@@ -8,6 +8,8 @@ const SERVICE: &str = "io.github.multi-ai-workbench.api-credential.v1";
 const MAX_ACCOUNT_ID_BYTES: usize = 128;
 // Windows Credential Manager generic credential blobs are limited; leave room for origin metadata.
 const MAX_SECRET_BYTES: usize = 2 * 1024;
+// Keep origin metadata bounded so origin + secret fit Windows generic credential blobs.
+const MAX_ORIGIN_BYTES: usize = 300;
 
 fn validate_account_id(account_id: &str) -> Result<(), String> {
     let value = account_id.trim();
@@ -38,7 +40,11 @@ fn canonical_api_origin(raw: &str) -> Result<String, String> {
     {
         return Err("API 地址不能包含嵌入式凭据、查询参数或片段".into());
     }
-    Ok(parsed.origin().ascii_serialization())
+    let origin = parsed.origin().ascii_serialization();
+    if origin.len() > MAX_ORIGIN_BYTES {
+        return Err("API 主机地址过长，无法安全写入系统凭据库".into());
+    }
+    Ok(origin)
 }
 
 // One vault entry holds origin + newline + secret so binding metadata cannot drift
@@ -142,6 +148,8 @@ mod tests {
         assert_eq!(canonical_api_origin("http://localhost:11434/api/chat").unwrap(), "http://localhost:11434");
         assert!(canonical_api_origin("http://192.168.1.5:11434").is_err());
         assert!(canonical_api_origin("https://api.example.com/?key=x").is_err());
+        let long_host = format!("https://{}.example", "a".repeat(300));
+        assert!(canonical_api_origin(&long_host).is_err());
     }
 
     #[test]
