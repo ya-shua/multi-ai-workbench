@@ -41,6 +41,16 @@ pub fn set_api_credential(account_id: String, secret: String) -> Result<(), Stri
     Ok(())
 }
 
+/// Internal native-only accessor. This function is deliberately not a Tauri command:
+/// secret material must never be returned to the WebView.
+pub(crate) fn get_api_credential_for_request(account_id: &str) -> Result<String, String> {
+    let item = entry(account_id)?;
+    item.get_password().map_err(|error| match error {
+        keyring::Error::NoEntry => "该账号尚未在系统密钥库中配置 API Key".to_string(),
+        _ => "读取系统凭据失败；请检查系统密钥库是否已解锁".to_string(),
+    })
+}
+
 /// Delete only the credential bound to this exact stable account ID.
 #[tauri::command]
 pub fn delete_api_credential(account_id: String) -> Result<(), String> {
