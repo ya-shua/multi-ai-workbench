@@ -33,6 +33,11 @@ assert.match(app, /localStorage\.removeItem\(OLD_STATE_KEY\)/);
 assert.match(app, /浏览器预览模式禁止保存或使用 API Key/);
 assert.doesNotMatch(app, /maskKey\(a\.apiKey\)/);
 assert.match(app, /credentialConfigured: false/);
+assert.match(app, /\$\("#btn-restore"\)\.onclick = async \(\) =>/);
+assert.match(app, /const credentialAccounts = state\.accounts\.filter\(\(account\) => account\.mode === "key" && account\.credentialConfigured\)/);
+assert.match(app, /await invoke\("delete_api_credential", \{ accountId: account\.id \}\)/);
+assert.match(app, /if \(!saveState\(\)\) \{[\s\S]*?state = previousState;[\s\S]*?已删除的 Key 已标记为未配置/);
+
 
 assert.match(api, /api_http_post_for_account/);
 assert.match(api, /accountId, body, timeoutMs/);
