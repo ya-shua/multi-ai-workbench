@@ -1119,7 +1119,6 @@ function renderProjects() {
             } catch (error) { notify("文件核验失败：" + path + " · " + error); }
           }
           verifiedFiles = verified;
-          nativeGitLoaded = true;
           nativeStatus.textContent = "本机文件核验通过：" + (verified.join("、") || "无") +
             "（UTF-8 文本，单文件不超过 1 MiB）";
         };
@@ -1136,7 +1135,8 @@ function renderProjects() {
               commitSha: evidenceForm.querySelector('[name="commitSha"]').value.trim(),
               branch: evidenceForm.querySelector('[name="branch"]').value.trim(),
               note: evidenceForm.querySelector('[name="note"]').value.trim(),
-              workspacePath, verifiedFiles, source: nativeGitLoaded ? "native-git" : "manual",
+              workspacePath, verifiedFiles,
+              source: nativeGitLoaded ? "native-git" : verifiedFiles.length ? "native-files" : "manual",
             });
             saveState(); renderProjectTaskHistory();
             notify(nativeGitLoaded ? "本机 Git 与文件核验结果已保存。" : "手动记录已保存，尚未自动核验。");
