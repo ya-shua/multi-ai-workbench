@@ -1,7 +1,7 @@
 // 多AI智能工作台 v0.1.2：组织树（可编辑）/ 群聊 / 任务流 / 号池管理 / 真实 API 接入
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const VERSION = "0.2.0";
+const VERSION = "0.3.0-rc.1";
 const STATE_KEY = "workbench-state-v3";
 const OLD_STATE_KEY = "workbench-state-v2";
 const hasEmbeddedCredentialUrl = (raw) => {
