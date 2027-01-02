@@ -4,6 +4,13 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const VERSION = "0.2.0";
 const STATE_KEY = "workbench-state-v3";
 const OLD_STATE_KEY = "workbench-state-v2";
+const hasEmbeddedCredentialUrl = (raw) => {
+  if (!raw || typeof raw !== "string") return false;
+  try {
+    const url = new URL(raw.trim());
+    return !!url.username || !!url.password || !!url.search || !!url.hash;
+  } catch { return false; }
+};
 const clampPercent = (v) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
 const quotaStatusOf = (pct) => pct == null ? "unknown" : pct <= 0 ? "empty" : pct < 20 ? "low" : "available";
 function normalizeQuota(a) {
@@ -42,6 +49,7 @@ function loadState() {
           // 旧版本或异常账号资料必须降级为“未配置”，不能让单条坏数据拖垮整个启动过程。
           s.counters = s.counters && typeof s.counters === "object" && !Array.isArray(s.counters) ? s.counters : {};
           s.settings = s.settings && typeof s.settings === "object" && !Array.isArray(s.settings) ? s.settings : {};
+          if (typeof s.settings.proxy === "string" && hasEmbeddedCredentialUrl(s.settings.proxy)) s.settings.proxy = "";
           s.schedule = s.schedule && typeof s.schedule === "object" && !Array.isArray(s.schedule) ? s.schedule : {};
           legacyCredentials = [];
           s.accounts = s.accounts.filter((a) => a && typeof a === "object" && !Array.isArray(a) &&
@@ -55,10 +63,10 @@ function loadState() {
               nickname: typeof a.nickname === "string" ? a.nickname : "",
               code: typeof a.code === "string" ? a.code : "",
               role: typeof a.role === "string" ? a.role : "成员",
-              apiBase: typeof a.apiBase === "string" ? a.apiBase : "",
+              apiBase: typeof a.apiBase === "string" && !hasEmbeddedCredentialUrl(a.apiBase) ? a.apiBase : "",
               model: typeof a.model === "string" ? a.model : "",
               credentialConfigured: false,
-              proxy: typeof a.proxy === "string" ? a.proxy : "",
+              proxy: typeof a.proxy === "string" && !hasEmbeddedCredentialUrl(a.proxy) ? a.proxy : "",
               mode: ["web", "key", "local", "account"].includes(a.mode) ? a.mode :
                 (typeof a.apiKey === "string" && a.apiKey ? "key" : "account"),
               usage: a.usage && typeof a.usage === "object" && !Array.isArray(a.usage) ? a.usage :
@@ -1162,8 +1170,9 @@ function renderPool() {
       if (apiKey.trim() && !invoke) { alert("浏览器预览模式禁止保存 API Key，请使用桌面版。"); return; }
       if (apiKey.trim() === "-" && invoke) await invoke("delete_api_credential", { accountId: acc.id });
       else if (apiKey.trim() && invoke) await invoke("set_api_credential", { accountId: acc.id, secret: apiKey.trim() });
-      const proxy = prompt("代理地址（可选，自备，如 http://127.0.0.1:7890）", acc.proxy);
+      const proxy = prompt("代理地址（可选；不能包含用户名、密码、查询参数或令牌）", acc.proxy);
       if (proxy === null) return;
+      if (hasEmbeddedCredentialUrl(apiBase) || hasEmbeddedCredentialUrl(proxy)) { alert("API 地址或代理地址不能嵌入用户名、密码、查询参数或令牌。敏感凭据必须单独存入系统安全凭据库。"); return; }
       Object.assign(acc, { apiBase: apiBase.trim(), model: model.trim(),
         credentialConfigured: apiKey.trim() === "" ? acc.credentialConfigured === true : apiKey.trim() !== "-", proxy,
         mode: /localhost|127\.0\.0\.1/.test(apiBase) ? "local" : "key" });
@@ -1281,6 +1290,7 @@ $("#pool-form").onsubmit = async (e) => {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target).entries());
   data.apiBase = (data.apiBase || "").trim(); data.model = (data.model || "").trim(); data.apiKey = (data.apiKey || "").trim();
+  if (hasEmbeddedCredentialUrl(data.apiBase) || hasEmbeddedCredentialUrl(data.proxy)) { alert("API 地址或代理地址不能嵌入用户名、密码、查询参数或令牌。请将凭据单独存入系统安全凭据库。"); return; }
   if (data.mode === "web") {
     const info = window.WorkbenchAPI.WEB_PLATFORMS[data.platform];
     if (!info) { alert("这个平台没有网页账号入口，换智谱清言/豆包/讯飞星火/DeepSeek/Kimi/通义/腾讯元宝，或用 Key 模式。"); return; }
