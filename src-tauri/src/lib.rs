@@ -229,4 +229,38 @@ mod tests {
         assert!(super::validate_workspace_relative_path("../outside.txt").is_err());
         assert!(super::validate_workspace_relative_path("/etc/passwd").is_err());
     }
+
+    #[test]
+    fn reads_real_git_metadata_and_workspace_text_files() {
+        use std::process::Command;
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("workbench-git-test-{nonce}"));
+        std::fs::create_dir_all(&root).unwrap();
+        let git = |args: &[&str]| {
+            let output = Command::new("git").args(args).current_dir(&root).output().unwrap();
+            assert!(output.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&output.stderr));
+        };
+        git(&["init"]);
+        git(&["config", "user.email", "workbench-test@example.invalid"]);
+        git(&["config", "user.name", "Workbench Test"]);
+        std::fs::write(root.join("README.md"), "initial\n").unwrap();
+        git(&["add", "README.md"]);
+        git(&["commit", "-m", "initial"]);
+        std::fs::write(root.join("README.md"), "updated\n").unwrap();
+        std::fs::write(root.join("deliverable.txt"), "verified text\n").unwrap();
+
+        let root_text = root.to_string_lossy().to_string();
+        let status = super::inspect_git_workspace(root_text.clone()).unwrap();
+        assert_eq!(status["commitSha"].as_str().unwrap().len(), 40);
+        assert_ne!(status["branch"].as_str().unwrap(), "HEAD");
+        let changed = status["changedFiles"].as_array().unwrap();
+        assert!(changed.iter().any(|v| v == "README.md"));
+        assert!(changed.iter().any(|v| v == "deliverable.txt"));
+
+        let file = super::read_workspace_text_file(root_text.clone(), "deliverable.txt".into()).unwrap();
+        assert_eq!(file["content"], "verified text\n");
+        assert!(super::read_workspace_text_file(root_text, "../outside.txt".into()).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }
