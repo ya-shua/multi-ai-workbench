@@ -1208,7 +1208,7 @@ function renderPool() {
       if (apiBase === null) return;
       const model = prompt("模型名（如 deepseek-chat）", acc.model);
       if (model === null) return;
-      const apiKey = prompt("API Key（最高权限：仅写入系统安全凭据库；留空=保持原授权，填 - =清除）", "");
+      const apiKey = prompt("API Key（只保存在本机系统凭据库；留空=保持不变，填 - =清除）", "");
       if (apiKey === null) return;
       const proxy = prompt("代理地址（可选；不能包含用户名、密码、查询参数或令牌）", acc.proxy);
       if (proxy === null) return;
@@ -1463,7 +1463,7 @@ function renderQuota() {
     return !q || `${a.nickname} ${a.code} ${a.platform} ${quotaModel(a)} ${a.role}`.toLowerCase().includes(q);
   });
   let html = "";
-  if (!accs.length) html = `<p class="hint quota-empty">还没有账号。点右上角「＋ 账号管理」添加：选服务商并核对 API 地址、模型名，填入 Key；或配置本机 Ollama。Key 当前保存在本机且未加密。</p>`;
+  if (!accs.length) html = `<p class="hint quota-empty">还没有账号。点右上角「＋ 账号管理」添加：选择服务商并核对 API 地址、模型名，填入 Key；或配置本机 Ollama。云端 Key 仅保存在本机系统凭据库。</p>`;
   else if (!list.length) html = `<p class="hint quota-empty">没有符合筛选的账号，换个关键词或状态试试。</p>`;
   else if (quotaSort === "platform" || quotaSort === "role") {
     const key = quotaSort === "platform" ? "platform" : "role", groups = {};
