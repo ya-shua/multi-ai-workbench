@@ -99,7 +99,9 @@ function loadState() {
                 }
                 const oldKey = typeof oldAccount.apiKey === "string" ? oldAccount.apiKey : "";
                 if (!oldKey) continue;
-                legacyCredentials.push({ accountId: current.id, secret: oldKey, apiUrl: current.apiBase || "" });
+                const oldApiUrl = typeof oldAccount.apiBase === "string" && !hasEmbeddedCredentialUrl(oldAccount.apiBase)
+                  ? oldAccount.apiBase : (current.apiBase || "");
+                legacyCredentials.push({ accountId: current.id, secret: oldKey, apiUrl: oldApiUrl });
                 migratedIds.add(current.id);
               }
             } catch (e) {
