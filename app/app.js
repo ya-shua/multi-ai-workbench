@@ -57,7 +57,7 @@ function loadState() {
               role: typeof a.role === "string" ? a.role : "成员",
               apiBase: typeof a.apiBase === "string" ? a.apiBase : "",
               model: typeof a.model === "string" ? a.model : "",
-              credentialConfigured: a.credentialConfigured === true || !!legacyKey,
+              credentialConfigured: false,
               proxy: typeof a.proxy === "string" ? a.proxy : "",
               mode: ["web", "key", "local", "account"].includes(a.mode) ? a.mode :
                 (typeof a.apiKey === "string" && a.apiKey ? "key" : "account"),
