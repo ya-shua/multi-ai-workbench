@@ -1,5 +1,4 @@
 use zeroize::Zeroizing;
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 // API credentials are stored only in the operating-system credential vault.
 // Each secret is stored in the same protected vault record as the exact API origin it may access.
@@ -54,28 +53,8 @@ fn decode_record(record: &str) -> Option<(&str, &str)> {
 }
 
 #[tauri::command]
-pub async fn set_api_credential(app: tauri::AppHandle, account_id: String, secret: String, api_url: String) -> Result<(), String> {
-    validate_account_id(&account_id)?;
+pub fn set_api_credential(account_id: String, secret: String, api_url: String) -> Result<(), String> {
     let secret = Zeroizing::new(secret);
-    if secret.trim().is_empty() || secret.len() > MAX_SECRET_BYTES || secret.contains('\r') || secret.contains('\n') {
-        return Err("API Key 为空、包含换行或超过 2 KiB，未保存".into());
-    }
-    let origin = canonical_api_origin(&api_url)?;
-    let dialog_app = app.clone();
-    let prompt = format!(
-        "即将把API Key 保存到本机操作系统凭据库。\n\n账号：{}\n允许访问的 API 主机：{}\n\n请确认这是你主动配置的账号和可信服务商。Key 不会显示在此对话框中，也不会发送到其他主机。",
-        account_id, origin
-    );
-    let approved = tauri::async_runtime::spawn_blocking(move || {
-        dialog_app.dialog()
-            .message(prompt)
-            .title("确认保存 API Key")
-            .buttons(MessageDialogButtons::OkCancelCustom("确认保存".into(), "取消".into()))
-            .blocking_show()
-    }).await.map_err(|_| "无法完成原生凭据授权确认".to_string())?;
-    if !approved {
-        return Err("用户取消了 API Key 保存；系统凭据库未修改".into());
-    }
     store_api_credential(&account_id, secret.as_str(), &api_url)
 }
 
