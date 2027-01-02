@@ -1107,10 +1107,24 @@ function renderProjects() {
           historySummary.textContent = "历史版本（" + historyItems.length + "）";
           historyDetails.appendChild(historySummary);
           historyItems.forEach(h => {
+            const revisionRow = document.createElement("div");
+            revisionRow.className = "v2-row";
             const entry = document.createElement("p");
             entry.className = "hint";
+            entry.style.flex = "1";
             entry.textContent = "v" + h.version + " · " + new Date(h.savedAt).toLocaleString() + " · " + h.title + "：" + h.content;
-            historyDetails.appendChild(entry);
+            const restoreButton = document.createElement("button");
+            restoreButton.type = "button";
+            restoreButton.textContent = "恢复此版本";
+            restoreButton.onclick = () => {
+              if (!confirm("将这份历史内容恢复为新的当前版本？当前访问范围和共享权限会保持不变。")) return;
+              try {
+                window.WorkbenchDomain.restoreProjectKnowledgeVersion(state, item.id, h.id);
+                saveState(); renderProjects(); notify("已恢复历史内容，并保留恢复前版本。");
+              } catch (error) { notify("恢复失败：" + error.message); }
+            };
+            revisionRow.append(entry, restoreButton);
+            historyDetails.appendChild(revisionRow);
           });
           details.appendChild(historyDetails);
         }
