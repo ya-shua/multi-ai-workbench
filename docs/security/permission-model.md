@@ -84,7 +84,7 @@
 
 仍未完成或未能证明的事项：
 
-- GitHub Actions 的 Windows `cargo test` 仍需成功；CI 通过不等于实际 Windows 设备上 Credential Manager/DPAPI 验收。
+- GitHub Actions Windows runner 已在提交 `617f4cb8ecc3bdf5ac05530dac35b9cc139b75ad` 完成 8/8 Rust 测试，包含 Windows Credential Manager 写入/读取/删除往返；后续 Zeroizing 改动的最新提交仍需再次通过 CI。CI runner 通过不等于用户实际 Windows 设备上的 Credential Manager/DPAPI 验收。
 - 尚未建立完整多用户身份认证与强 RBAC。Tauri 命令仍属于受信任应用前端的能力边界；若 WebView 本身遭受 XSS/恶意脚本控制，不能声称凭据代理可抵御该威胁。
 - 当前按 accountId 隔离 Secret，但还需进一步加强账号与允许 API 主机的原生绑定、管理操作确认和凭据轮换流程。
 - macOS Keychain、Linux Secret Service 尚未做各自平台的真实运行验收。
