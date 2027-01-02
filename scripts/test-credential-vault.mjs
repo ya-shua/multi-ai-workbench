@@ -31,6 +31,9 @@ assert.doesNotMatch(native, /api_key: Option<String>/);
 assert.doesNotMatch(native, /async fn api_http_post\(/);
 assert.match(native, /敏感信息泄露/);
 assert.match(vault, /pub\(crate\) fn get_api_credential_for_request/);
+assert.match(vault, /Zeroizing/);
+assert.match(native, /header\.set_sensitive\(true\)/);
+assert.match(native, /Zeroizing/);
 assert.doesNotMatch(vault, /#\[tauri::command\]\s*pub\(crate\) fn get_api_credential_for_request/);
 assert.match(vault, /api_credential_status/);
 
