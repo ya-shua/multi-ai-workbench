@@ -63,6 +63,7 @@ function loadState() {
                 (typeof a.apiKey === "string" && a.apiKey ? "key" : "account"),
               usage: a.usage && typeof a.usage === "object" && !Array.isArray(a.usage) ? a.usage :
                 { calls: 0, prompt: 0, completion: 0, total: 0 }
+              });
             });
           const sanitizeOrg = (node, depth = 0) => {
             if (!node || typeof node !== "object" || Array.isArray(node)) return emptyOrg();
@@ -80,7 +81,7 @@ function loadState() {
           s.hiddenConvs = Array.isArray(s.hiddenConvs) ? s.hiddenConvs : [];
           s.channelHistory = s.channelHistory && typeof s.channelHistory === "object" && !Array.isArray(s.channelHistory) ? s.channelHistory : {};
           const DEMO_IDS = new Set(["a1","a2","a3","a4","a5","a6","a7","a8","a9","a10","a11"]);
-          s.accounts = s.accounts.filter((a) => !(DEMO_IDS.has(a.id) && !a.credentialConfigured && !a.apiBase));
+          s.accounts = s.accounts.filter((a) => !(DEMO_IDS.has(a.id) && !legacyCredentials.some((item) => item.accountId === a.id) && !a.apiBase));
           s.accounts.forEach((a) => { normalizeQuota(a); a.nickname ||= a.code || a.platform; a.code ||= a.platform + "-01"; a.role ||= "成员";
             a.usage ||= { calls: 0, prompt: 0, completion: 0, total: 0 }; });
           const alive = new Set(s.accounts.map((a) => a.id));
