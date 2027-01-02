@@ -1072,7 +1072,7 @@ function renderProjects() {
           <button type="submit">保存交付与 Git 记录</button>
         `;
         evidenceForm.querySelector('[name="files"]').value = (evidence.files || []).join("\n");
-        evidenceForm.querySelector('[name="changedFiles"]').value = (evidence.changedFiles || []).join("\\n");
+        evidenceForm.querySelector('[name="changedFiles"]').value = (evidence.changedFiles || []).join("\n");
         evidenceForm.onsubmit = event => {
           event.preventDefault();
           const lines = name => evidenceForm.querySelector('[name="' + name + '"]').value
