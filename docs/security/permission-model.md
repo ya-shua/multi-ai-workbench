@@ -17,7 +17,7 @@
 
 ## 2. L4 凭据不变量
 
-1. L4 凭据不得写入 localStorage、sessionStorage、IndexedDB、普通 JSON/配置文件、日志、崩溃报告或备份。
+1. L4 凭据不得写入 localStorage、sessionStorage、IndexedDB、普通 JSON/配置文件、日志、崩溃报告或备份；API/代理 URL 也不得嵌入用户名、密码、查询参数或令牌。
 2. 桌面端只允许通过 Rust 原生层访问系统凭据库（Windows Credential Manager、macOS Keychain、Linux Secret Service）；平台能力不可用时必须失败关闭，禁止明文降级。
 3. 前端只持有用户正在输入的短暂值；保存后清空输入控件和临时变量。状态接口只返回“已配置/未配置”，不得返回 Secret、长度、前后缀或可用于推断 Secret 的信息。
 4. 模型请求由原生层接收 accountId，在原生层读取对应凭据并构造 Authorization Header。不得再由前端把 Key 放入普通 HTTP 参数、请求体、错误或可观测日志。
@@ -70,4 +70,23 @@
 
 ## 7. 当前实现状态
 
-截至本规范创建时，仓库仅有 Rust keyring 基础模块和 Tauri 命令注册。前端仍把 apiKey 放入 localStorage 状态，旧 api_http_post IPC 仍接收 apiKey。故 L4 端到端隔离尚未实现，本规范不代表验收通过。
+本分支已从“只有后端基础”推进到以下代码路径（仍待完整 CI 与 Windows 真机验收）：
+
+- Rust 内部提供非 Tauri 命令的凭据读取函数；WebView 不存在读取明文 Secret 的 IPC。
+- 模型请求通过 `api_http_post_for_account` 传递 accountId；Rust 原生层按账号 ID 从 OS 凭据库取 Key 并直接设置 Authorization Header。
+- 旧的 `api_http_post(api_key=...)` 命令已移除；前端不再从 Authorization 请求头拆 Key，也不把 Key 作为 HTTP IPC 参数传递。
+- 账号新增/编辑/删除已接入系统凭据库；账号状态只保存是否已配置，不保存 Key。
+- 启动迁移先逐条写入并回读校验；全部完成后才保存不含 Key 的状态并清除旧状态键。失败时不清除旧数据，并阻断 Key 调用。
+- 备份不导出 Key；导入不导入或沿用其他设备的 Key。
+- 浏览器预览模式拒绝保存/调用 Key；不做明文降级。
+- 原生请求拒绝重定向；不向前端返回服务商错误正文；API/代理 URL 中的凭据参数被拒绝或从旧状态中剔除。
+- 新增前端 IPC 与 L4 隔离回归测试及 Windows 原生 Rust 测试工作流。
+
+仍未完成或未能证明的事项：
+
+- GitHub Actions 的 Windows `cargo test` 仍需成功；CI 通过不等于实际 Windows 设备上 Credential Manager/DPAPI 验收。
+- 尚未建立完整多用户身份认证与强 RBAC。Tauri 命令仍属于受信任应用前端的能力边界；若 WebView 本身遭受 XSS/恶意脚本控制，不能声称凭据代理可抵御该威胁。
+- 当前按 accountId 隔离 Secret，但还需进一步加强账号与允许 API 主机的原生绑定、管理操作确认和凭据轮换流程。
+- macOS Keychain、Linux Secret Service 尚未做各自平台的真实运行验收。
+
+因此当前实现是端到端迁移的阶段性代码，不代表安全发布验收通过；PR 必须保持 Draft，未通过平台验收不得合并或发布。
