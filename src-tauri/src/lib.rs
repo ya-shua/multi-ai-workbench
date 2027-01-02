@@ -151,6 +151,9 @@ fn validate_api_url(raw: &str) -> Result<reqwest::Url, String> {
     if !parsed.username().is_empty() || parsed.password().is_some() {
         return Err("API 地址不能在 URL 中嵌入用户名或密码".into());
     }
+    if parsed.query().is_some() || parsed.fragment().is_some() {
+        return Err("API 地址不能包含查询参数或片段，避免凭据进入普通配置".into());
+    }
     Ok(parsed)
 }
 
@@ -223,6 +226,8 @@ mod tests {
     #[test]
     fn rejects_credentials_and_non_http_schemes() {
         assert!(validate_api_url("https://user:pass@example.com/v1").is_err());
+        assert!(validate_api_url("https://api.example.com/v1?key=secret").is_err());
+        assert!(validate_api_url("https://api.example.com/v1#token").is_err());
         assert!(validate_api_url("ftp://example.com/file").is_err());
     }
 
