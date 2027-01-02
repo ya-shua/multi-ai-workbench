@@ -1193,8 +1193,7 @@ function renderPool() {
     row.querySelector('[data-op="del"]').onclick = async () => {
       if (!confirm(`删除 ${displayName(acc)}？编号 ${acc.code} 删除后不会复用。`)) return;
       const invoke = window.__TAURI__?.core?.invoke;
-      if (invoke) { try { await invoke("delete_api_credential", { accountId: acc.id }); } catch (error) { alert("系统密钥库删除失败，账号未删除。请检查系统凭据管理器后重试。"); return; } }
-      // 删除前留一份内存快照；如果本地保存失败，恢复账号和私聊记录，不制造“已删除”的假象。
+      // 删除前留一份内存快照；若持久化失败，先恢复账号，再动系统凭据库。
       const previousState = JSON.parse(JSON.stringify(state));
       const dmId = "dm:" + acc.id;
       const previousDm = history[dmId], previousUnread = unread[dmId];
@@ -1217,6 +1216,17 @@ function renderPool() {
         renderPool(); refreshAll();
         alert("删除未保存成功，账号已恢复显示。请先检查本地存储空间，再重试。");
         return;
+      }
+      if (invoke) {
+        try { await invoke("delete_api_credential", { accountId: acc.id }); }
+        catch (error) {
+          state = previousState;
+          if (previousDm === undefined) delete history[dmId]; else history[dmId] = previousDm;
+          if (previousUnread === undefined) delete unread[dmId]; else unread[dmId] = previousUnread;
+          saveState(); renderPool(); refreshAll();
+          alert("系统密钥库删除失败，账号已恢复。请检查系统凭据管理器后重试。");
+          return;
+        }
       }
       renderPool(); refreshAll();
     };
