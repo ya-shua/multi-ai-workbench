@@ -1073,6 +1073,57 @@ function renderProjects() {
         `;
         evidenceForm.querySelector('[name="files"]').value = (evidence.files || []).join("\n");
         evidenceForm.querySelector('[name="changedFiles"]').value = (evidence.changedFiles || []).join("\n");
+        let workspacePath = evidence.workspacePath || "";
+        let nativeGitLoaded = false;
+        let verifiedFiles = [...(evidence.verifiedFiles || [])];
+        const nativeStatus = document.createElement("p");
+        nativeStatus.className = "hint";
+        nativeStatus.textContent = workspacePath ? "上次读取的工作区：" + workspacePath : "桌面版可读取本机 Git 仓库；浏览器预览版不具备本机文件访问能力。";
+        const inspectButton = document.createElement("button");
+        inspectButton.type = "button";
+        inspectButton.textContent = "选择本机 Git 工作区并读取状态";
+        inspectButton.onclick = async () => {
+          const openDialog = window.__TAURI__?.dialog?.open;
+          const invoke = window.__TAURI__?.core?.invoke;
+          if (!openDialog || !invoke) { notify("此功能需要运行桌面版 EXE。"); return; }
+          try {
+            const selected = await openDialog({ directory: true, multiple: false, title: "选择项目 Git 工作区" });
+            if (!selected) return;
+            const info = await invoke("inspect_git_workspace", { workspacePath: selected });
+            workspacePath = selected;
+            nativeGitLoaded = true;
+            verifiedFiles = [];
+            evidenceForm.querySelector('[name="branch"]').value = info.branch || "";
+            evidenceForm.querySelector('[name="commitSha"]').value = info.commitSha || "";
+            evidenceForm.querySelector('[name="changedFiles"]').value = (info.changedFiles || []).join("\n");
+            nativeStatus.textContent = "已读取：" + info.root + " · 分支 " + info.branch +
+              " · HEAD " + info.commitSha.slice(0, 12) + " · " + (info.changedFiles || []).length + " 个变更文件";
+            notify("已从本机 Git 读取真实状态；请核对后保存。");
+          } catch (error) { notify("读取 Git 工作区失败：" + error); }
+        };
+        const verifyButton = document.createElement("button");
+        verifyButton.type = "button";
+        verifyButton.textContent = "核验交付文件是否真实存在";
+        verifyButton.onclick = async () => {
+          const invoke = window.__TAURI__?.core?.invoke;
+          if (!invoke || !workspacePath) { notify("请先在桌面版选择 Git 工作区。"); return; }
+          const paths = evidenceForm.querySelector('[name="files"]').value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+          if (!paths.length) { notify("请先填写交付文件相对路径。"); return; }
+          const verified = [];
+          for (const path of paths) {
+            try {
+              await invoke("read_workspace_text_file", { workspacePath, relativePath: path });
+              verified.push(path);
+            } catch (error) { notify("文件核验失败：" + path + " · " + error); }
+          }
+          verifiedFiles = verified;
+          nativeGitLoaded = true;
+          nativeStatus.textContent = "本机文件核验通过：" + (verified.join("、") || "无") +
+            "（UTF-8 文本，单文件不超过 1 MiB）";
+        };
+        evidenceForm.insertBefore(inspectButton, evidenceForm.querySelector('button[type="submit"]'));
+        evidenceForm.insertBefore(verifyButton, evidenceForm.querySelector('button[type="submit"]'));
+        evidenceForm.insertBefore(nativeStatus, evidenceForm.querySelector('button[type="submit"]'));
         evidenceForm.onsubmit = event => {
           event.preventDefault();
           const lines = name => evidenceForm.querySelector('[name="' + name + '"]').value
@@ -1083,9 +1134,10 @@ function renderProjects() {
               commitSha: evidenceForm.querySelector('[name="commitSha"]').value.trim(),
               branch: evidenceForm.querySelector('[name="branch"]').value.trim(),
               note: evidenceForm.querySelector('[name="note"]').value.trim(),
+              workspacePath, verifiedFiles, source: nativeGitLoaded ? "native-git" : "manual",
             });
             saveState(); renderProjectTaskHistory();
-            notify("交付文件与 Git 记录已保存。系统不会把手动登记误报为自动核验。");
+            notify(nativeGitLoaded ? "本机 Git 与文件核验结果已保存。" : "手动记录已保存，尚未自动核验。");
           } catch (error) { notify("保存失败：" + error.message); }
         };
         card.appendChild(evidenceForm);
