@@ -1040,9 +1040,11 @@ function renderProjects() {
         const evidenceView = document.createElement("p");
         evidenceView.className = "hint";
         evidenceView.textContent = "交付文件：" + ((evidence.files || []).join("、") || "未登记") +
+          "；文件核验：" + ((evidence.verifiedFiles || []).join("、") || "未核验") +
           "；变更文件：" + ((evidence.changedFiles || []).join("、") || "未登记") +
           "；Git：" + (evidence.commitSha || "未登记") +
-          (evidence.branch ? " · 分支 " + evidence.branch : "");
+          (evidence.branch ? " · 分支 " + evidence.branch : "") +
+          (evidence.workspacePath ? " · 工作区 " + evidence.workspacePath : "");
         card.appendChild(evidenceView);
         if (evidence.verification) {
           const verification = document.createElement("p");
