@@ -86,13 +86,19 @@ function loadState() {
               const currentById = new Map(s.accounts.map((account) => [account.id, account]));
               const migratedIds = new Set(legacyCredentials.map((item) => item.accountId));
               for (const oldAccount of (Array.isArray(oldState?.accounts) ? oldState.accounts : [])) {
-                if (!oldAccount || typeof oldAccount.id !== "string" || migratedIds.has(oldAccount.id)) continue;
+                if (!oldAccount || typeof oldAccount.id !== "string") continue;
                 const current = currentById.get(oldAccount.id);
-                const oldKey = typeof oldAccount.apiKey === "string" ? oldAccount.apiKey : "";
-                if (!current || !oldKey) continue;
+                if (!current) continue;
                 if (!current.apiBase && typeof oldAccount.apiBase === "string" && !hasEmbeddedCredentialUrl(oldAccount.apiBase)) {
                   current.apiBase = oldAccount.apiBase;
                 }
+                if (migratedIds.has(oldAccount.id)) {
+                  const existing = legacyCredentials.find((item) => item.accountId === oldAccount.id);
+                  if (existing && !existing.apiUrl) existing.apiUrl = current.apiBase || "";
+                  continue;
+                }
+                const oldKey = typeof oldAccount.apiKey === "string" ? oldAccount.apiKey : "";
+                if (!oldKey) continue;
                 legacyCredentials.push({ accountId: current.id, secret: oldKey, apiUrl: current.apiBase || "" });
                 migratedIds.add(current.id);
               }
