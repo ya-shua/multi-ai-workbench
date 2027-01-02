@@ -173,7 +173,8 @@ ok("桌面端文件核验限制在选定 Git 工作区",
   nativeSource.includes("path.starts_with(&root)") &&
   nativeSource.includes("metadata.len() > 1_048_576") &&
   nativeSource.includes("Component::ParentDir") &&
-  nativeSource.includes("workspace_file_paths_must_be_relative_and_stay_inside_root"));
+  nativeSource.includes("workspace_file_paths_must_be_relative_and_stay_inside_root") &&
+  nativeSource.includes("reads_real_git_metadata_and_workspace_text_files"));
 ok("原生文件夹选择器已注册并授权",
   tauriCargo.includes('tauri-plugin-dialog = "2"') &&
   nativeSource.includes(".plugin(tauri_plugin_dialog::init())") &&
