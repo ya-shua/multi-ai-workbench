@@ -1,7 +1,7 @@
 use zeroize::Zeroizing;
 
 // L4 API credentials are stored only in the operating-system credential vault.
-// Each secret is cryptographically associated with the exact API origin it may access.
+// Each secret is stored in the same protected vault record as the exact API origin it may access.
 
 const SERVICE: &str = "io.github.multi-ai-workbench.api-credential.v1";
 const MAX_ACCOUNT_ID_BYTES: usize = 128;
@@ -40,8 +40,8 @@ fn canonical_api_origin(raw: &str) -> Result<String, String> {
     Ok(parsed.origin().ascii_serialization())
 }
 
-// One vault entry holds origin + newline + secret so updates are atomic at the
-// credential-record level. The complete record is zeroized when it leaves scope.
+// One vault entry holds origin + newline + secret so binding metadata cannot drift
+// across separate entries. The complete record is zeroized when it leaves scope.
 fn decode_record(record: &str) -> Option<(&str, &str)> {
     record.split_once('\n')
 }
