@@ -167,7 +167,7 @@ async fn api_http_post_for_account(
     let parsed = validate_api_url(&url)?;
     // Secret is resolved only inside the native process and never crosses IPC back to WebView.
     let api_key = match account_id {
-        Some(id) => Some(credential_store::get_api_credential_for_request(&id)?),
+        Some(id) => Some(credential_store::get_api_credential_for_request(&id, &url)?),
         None => None,
     };
     let timeout = std::time::Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(1_000, 300_000));
