@@ -23,7 +23,8 @@ console.log("数据备份与保存失败提醒检查通过");
 assert.match(app, /async function importWorkbenchBackup\(file\)/);
 assert.match(app, /payload\?\.format !== "multi-ai-workbench-backup"/);
 assert.ok(app.includes("const previousState = state;") && app.includes("state = previousState;"));
-assert.match(app, /apiKey: local && local\.platform === account\.platform \? \(local\.apiKey \|\| ""\) : ""/);
+assert.match(app, /credentialConfigured: false/);
+assert.doesNotMatch(app, /apiKey: local && local\.platform === account\.platform/);
 assert.match(app, /proxy: ""/);
 assert.match(html, /id="btn-import-backup"/);
 assert.ok(html.includes('id="backup-file-input" type="file" accept="application/json,.json" hidden'));
@@ -31,7 +32,11 @@ assert.ok(html.includes('id="backup-file-input" type="file" accept="application/
 
 // 启动数据修复与删除回滚：不完整账号资料不能阻止启动；保存失败不能假装删除成功。
 assert.ok(app.includes("const sanitizeOrg = (node, depth = 0) =>"));
-assert.ok(app.includes('apiKey: typeof a.apiKey === "string" ? a.apiKey : ""'));
+assert.ok(app.includes("const { apiKey: _legacyApiKey, ...safeAccount } = a"));
+assert.ok(app.includes("delete account.apiKey"));
+assert.ok(app.includes("legacyCredentials.push({ accountId: a.id, secret: legacyKey })"));
+assert.ok(app.includes("set_api_credential"));
+assert.ok(app.includes("credentialConfigured: false"));
 assert.ok(app.includes('if (!Array.isArray(s.pinned[key])) s.pinned[key] = []'));
 assert.ok(app.includes("const previousState = JSON.parse(JSON.stringify(state));"));
 assert.ok(app.includes('if (!saveState()) {\n        state = previousState;'));
