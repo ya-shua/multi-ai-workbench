@@ -17,7 +17,7 @@ async fn ensure_native_request_approval(
 ) -> Result<(), String> {
     let grants = approvals.grants.clone();
     let prompt = format!(
-        "应用即将使用该账号的最高权限 API Key 向模型服务发送请求。\\n\\n账号：{}\\n目标 API 主机：{}\\n\\n确认后，此账号对该主机的请求将在本次应用运行期间获得 5 分钟授权。请只在你信任该服务商和当前请求时确认。",
+        "应用即将使用该账号的最高权限 API Key 向模型服务发送请求。\n\n账号：{}\n目标 API 主机：{}\n\n确认后，此账号对该主机的请求将在本次应用运行期间获得 5 分钟授权。请只在你信任该服务商和当前请求时确认。",
         account_id, origin
     );
     let approved = tauri::async_runtime::spawn_blocking(move || -> Result<bool, String> {
