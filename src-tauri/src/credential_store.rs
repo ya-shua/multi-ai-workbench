@@ -1,3 +1,5 @@
+use zeroize::Zeroizing;
+
 //! OS-backed credential storage. Secrets are scoped to a stable account ID.
 //! This module is a backend foundation; callers must migrate all persistence and
 //! request paths before claiming end-to-end secure credential handling.
@@ -27,14 +29,15 @@ fn entry(account_id: &str) -> Result<keyring::Entry, String> {
 /// The secret is never returned to the frontend or included in errors.
 #[tauri::command]
 pub fn set_api_credential(account_id: String, secret: String) -> Result<(), String> {
+    let secret = Zeroizing::new(secret);
     if secret.trim().is_empty() || secret.len() > MAX_SECRET_BYTES {
         return Err("API Key 为空或超过 16 KiB，未保存".into());
     }
     let item = entry(&account_id)?;
     item.set_password(&secret)
         .map_err(|_| "系统密钥库写入失败；未确认凭据已保存".to_string())?;
-    let verified = item.get_password()
-        .map_err(|_| "凭据已写入但回读校验失败，请勿关闭应用；请重新授权".to_string())?;
+    let verified = Zeroizing::new(item.get_password()
+        .map_err(|_| "凭据已写入但回读校验失败，请勿关闭应用；请重新授权".to_string())?);
     if verified != secret {
         return Err("系统密钥库回读校验不一致，请重新授权".into());
     }
@@ -43,9 +46,9 @@ pub fn set_api_credential(account_id: String, secret: String) -> Result<(), Stri
 
 /// Internal native-only accessor. This function is deliberately not a Tauri command:
 /// secret material must never be returned to the WebView.
-pub(crate) fn get_api_credential_for_request(account_id: &str) -> Result<String, String> {
+pub(crate) fn get_api_credential_for_request(account_id: &str) -> Result<Zeroizing<String>, String> {
     let item = entry(account_id)?;
-    item.get_password().map_err(|error| match error {
+    item.get_password().map(Zeroizing::new).map_err(|error| match error {
         keyring::Error::NoEntry => "该账号尚未在系统密钥库中配置 API Key".to_string(),
         _ => "读取系统凭据失败；请检查系统密钥库是否已解锁".to_string(),
     })
