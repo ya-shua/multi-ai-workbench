@@ -183,7 +183,7 @@ async fn api_http_post_for_account(
         let mut authorization = zeroize::Zeroizing::new(String::with_capacity(key.len() + 7));
         authorization.push_str("Bearer ");
         authorization.push_str(key.as_str());
-        let mut header = reqwest::header::HeaderValue::from_str(&authorization)
+        let mut header = reqwest::header::HeaderValue::from_str(authorization.as_str())
             .map_err(|_| "无法构造安全认证头".to_string())?;
         header.set_sensitive(true);
         request = request.header(reqwest::header::AUTHORIZATION, header);
