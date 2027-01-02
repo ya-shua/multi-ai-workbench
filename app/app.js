@@ -77,6 +77,30 @@ function loadState() {
                 { calls: 0, prompt: 0, completion: 0, total: 0 }
               });
             });
+          // If a prior migration saved v3 but crashed before deleting v2, recover
+          // remaining v2 secrets for accounts that still exist in the current state.
+          if (key === STATE_KEY) {
+            try {
+              const oldRaw = localStorage.getItem(OLD_STATE_KEY);
+              const oldState = oldRaw ? JSON.parse(oldRaw) : null;
+              const currentById = new Map(s.accounts.map((account) => [account.id, account]));
+              const migratedIds = new Set(legacyCredentials.map((item) => item.accountId));
+              for (const oldAccount of (Array.isArray(oldState?.accounts) ? oldState.accounts : [])) {
+                if (!oldAccount || typeof oldAccount.id !== "string" || migratedIds.has(oldAccount.id)) continue;
+                const current = currentById.get(oldAccount.id);
+                const oldKey = typeof oldAccount.apiKey === "string" ? oldAccount.apiKey : "";
+                if (!current || !oldKey) continue;
+                if (!current.apiBase && typeof oldAccount.apiBase === "string" && !hasEmbeddedCredentialUrl(oldAccount.apiBase)) {
+                  current.apiBase = oldAccount.apiBase;
+                }
+                legacyCredentials.push({ accountId: current.id, secret: oldKey, apiUrl: current.apiBase || "" });
+                migratedIds.add(current.id);
+              }
+            } catch (e) {
+              // Do not block opening the current workspace; OLD_STATE_KEY is retained
+              // until the vault migration path can safely complete.
+            }
+          }
           const sanitizeOrg = (node, depth = 0) => {
             if (!node || typeof node !== "object" || Array.isArray(node)) return emptyOrg();
             node.id = typeof node.id === "string" ? node.id : (depth === 0 ? "root" : "group-" + depth);
