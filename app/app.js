@@ -1190,6 +1190,8 @@ function renderPool() {
       } else if (nextMode === "key") {
         const stillAuthorized = await invoke("api_credential_status", { accountId: acc.id, apiUrl: nextBase });
         if (!stillAuthorized) { alert("API 主机已变更，原 Key 不会自动授权给新主机。请重新输入该主机的 API Key 后保存。"); return; }
+      } else if (acc.mode === "key" && acc.credentialConfigured && invoke) {
+        await invoke("delete_api_credential", { accountId: acc.id });
       }
       Object.assign(acc, { apiBase: nextBase, model: model.trim(),
         credentialConfigured: nextMode === "key" && apiKey.trim() !== "-" , proxy,
