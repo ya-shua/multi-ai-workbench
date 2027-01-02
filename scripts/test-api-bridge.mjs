@@ -43,6 +43,13 @@ assert.equal(captured.args.accountId, null);
 assert.equal(captured.args.body.stream, false);
 assert.equal(local.text, "ollama native reply");
 
+// OpenAI-compatible localhost runtimes also bypass the credential vault.
+captured = null;
+await api.callChat({ id: "local-openai", mode: "local", apiBase: "http://localhost:11434/v1", model: "qwen3:8b" }, [{ role: "user", content: "hello" }]);
+assert.equal(captured.command, "api_http_post_for_account");
+assert.equal(captured.args.accountId, null);
+
+
 // No fallback/mock response is permitted when the desktop transport fails.
 context.window.__TAURI__.core.invoke = async () => { throw new Error("HTTP 401: invalid API key"); };
 await assert.rejects(() => api.callChat({
