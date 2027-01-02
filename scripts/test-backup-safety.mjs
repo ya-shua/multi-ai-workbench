@@ -34,7 +34,7 @@ assert.ok(html.includes('id="backup-file-input" type="file" accept="application/
 assert.ok(app.includes("const sanitizeOrg = (node, depth = 0) =>"));
 assert.ok(app.includes("const { apiKey: _legacyApiKey, ...safeAccount } = a"));
 assert.ok(app.includes("delete account.apiKey"));
-assert.ok(app.includes("legacyCredentials.push({ accountId: a.id, secret: legacyKey, apiUrl: typeof a.apiBase === "string" ? a.apiBase : "" })"));
+assert.ok(app.includes('legacyCredentials.push({ accountId: a.id, secret: legacyKey, apiUrl: typeof a.apiBase === "string" ? a.apiBase : "" })'));
 assert.ok(app.includes("set_api_credential"));
 assert.ok(app.includes("credentialConfigured: false"));
 assert.ok(app.includes('if (!Array.isArray(s.pinned[key])) s.pinned[key] = []'));
