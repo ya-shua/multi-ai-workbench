@@ -530,6 +530,36 @@
     return run;
   }
 
+  function updateProjectTaskRunEvidence(state, runId, input) {
+    migrateState(state);
+    const run = state.projectTaskRuns.find((item) => item.id === clean(runId));
+    if (!run) throw new Error("项目任务记录不存在");
+    const data = obj(input);
+    const cleanList = (value, label) => {
+      const items = Array.isArray(value) ? value : [];
+      const result = items.map((item) => clean(item)).filter(Boolean);
+      if (result.length > 30 || result.some((item) => item.length > 500)) {
+        throw new Error(label + "数量或长度超出限制");
+      }
+      return [...new Set(result)];
+    };
+    const files = cleanList(data.files, "文件路径");
+    const changedFiles = cleanList(data.changedFiles, "变更文件");
+    const commitSha = clean(data.commitSha);
+    if (commitSha && !/^[a-f0-9]{7,40}$/i.test(commitSha)) {
+      throw new Error("Git commit 必须是 7 至 40 位十六进制 SHA");
+    }
+    const branch = clean(data.branch);
+    const note = clean(data.note);
+    run.evidence = {
+      files, changedFiles, commitSha: commitSha || null,
+      branch: branch || null, note: note || null,
+      recordedAt: new Date().toISOString(),
+      verification: "用户记录，未自动验证文件或 Git 工作区",
+    };
+    return run;
+  }
+
   function getProjectTaskRuns(state, projectId, groupId = null) {
     if (!arr(state.projects).some((p) => p.id === projectId)) throw new Error("项目不存在");
     if (groupId && !arr(state.groups).some((g) => g.id === groupId && g.projectId === projectId)) {
@@ -547,7 +577,7 @@
     state.accounts = arr(state.accounts).filter((a) => a.id !== accountId);
   }
 
-  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, restoreProjectKnowledgeVersion, getProjectKnowledge, publishProjectKnowledge, recordProjectTaskRun, getProjectTaskRuns, shareProjectKnowledge, revokeProjectKnowledgeShare, removeAccountBindings };
+  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, restoreProjectKnowledgeVersion, getProjectKnowledge, publishProjectKnowledge, recordProjectTaskRun, updateProjectTaskRunEvidence, getProjectTaskRuns, shareProjectKnowledge, revokeProjectKnowledgeShare, removeAccountBindings };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.WorkbenchDomain = api;
 })(typeof window !== "undefined" ? window : globalThis);
