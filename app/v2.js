@@ -1035,6 +1035,60 @@ function renderProjects() {
         meta.className = "hint";
         meta.textContent = "参与成员：" + (run.memberIds || []).join("、") + "；关联成果：" + (run.sourceArtifactIds || []).join("、");
         card.append(summary, meta, report);
+
+        const evidence = run.evidence || {};
+        const evidenceView = document.createElement("p");
+        evidenceView.className = "hint";
+        evidenceView.textContent = "交付文件：" + ((evidence.files || []).join("、") || "未登记") +
+          "；变更文件：" + ((evidence.changedFiles || []).join("、") || "未登记") +
+          "；Git：" + (evidence.commitSha || "未登记") +
+          (evidence.branch ? " · 分支 " + evidence.branch : "");
+        card.appendChild(evidenceView);
+        if (evidence.verification) {
+          const verification = document.createElement("p");
+          verification.className = "hint";
+          verification.textContent = "核验说明：" + evidence.verification;
+          card.appendChild(verification);
+        }
+
+        const evidenceForm = document.createElement("form");
+        evidenceForm.className = "v2-grid";
+        evidenceForm.innerHTML = `
+          <label>交付文件路径（每行一项）
+            <textarea name="files" class="v2-input" rows="2" placeholder="例如：docs/交付说明.md"></textarea>
+          </label>
+          <label>变更文件路径（每行一项）
+            <textarea name="changedFiles" class="v2-input" rows="2" placeholder="例如：src/main.rs"></textarea>
+          </label>
+          <label>Git commit SHA
+            <input name="commitSha" class="v2-input" value="${esc(evidence.commitSha || "")}" placeholder="7–40 位 commit SHA">
+          </label>
+          <label>Git 分支
+            <input name="branch" class="v2-input" value="${esc(evidence.branch || "")}" placeholder="例如：feature/task-123">
+          </label>
+          <label>核对说明
+            <input name="note" class="v2-input" value="${esc(evidence.note || "")}" placeholder="可留空">
+          </label>
+          <button type="submit">保存交付与 Git 记录</button>
+        `;
+        evidenceForm.querySelector('[name="files"]').value = (evidence.files || []).join("\\n");
+        evidenceForm.querySelector('[name="changedFiles"]').value = (evidence.changedFiles || []).join("\\n");
+        evidenceForm.onsubmit = event => {
+          event.preventDefault();
+          const lines = name => evidenceForm.querySelector('[name="' + name + '"]').value
+            .split(/\\r?\\n/).map(value => value.trim()).filter(Boolean);
+          try {
+            window.WorkbenchDomain.updateProjectTaskRunEvidence(state, run.id, {
+              files: lines("files"), changedFiles: lines("changedFiles"),
+              commitSha: evidenceForm.querySelector('[name="commitSha"]').value.trim(),
+              branch: evidenceForm.querySelector('[name="branch"]').value.trim(),
+              note: evidenceForm.querySelector('[name="note"]').value.trim(),
+            });
+            saveState(); renderProjectTaskHistory();
+            notify("交付文件与 Git 记录已保存。系统不会把手动登记误报为自动核验。");
+          } catch (error) { notify("保存失败：" + error.message); }
+        };
+        card.appendChild(evidenceForm);
         list.appendChild(card);
       });
     };
