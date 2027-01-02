@@ -1,5 +1,5 @@
 // 真实 AI 调用层：OpenAI 兼容 API + Ollama 本地。无 key/无配置直接报错，绝不假回复。
-// L4 API Key 只由 Rust 原生层从操作系统凭据库读取；WebView 不持有、不传递明文 Key。
+// API Key 只由 Rust 原生层从操作系统凭据库读取；WebView 不持有、不传递明文 Key。
 const PRESETS = {
   "DeepSeek":   { base: "https://api.deepseek.com/v1", model: "deepseek-chat", mode: "key" },
   "豆包":       { base: "https://ark.cn-beijing.volces.com/api/v3", model: "doubao-seed-1-6-250615", mode: "key" },
@@ -16,7 +16,7 @@ const PRESETS = {
 const isLocal = (a) => {
   if (!a) return false;
   if (a.mode === "local") return true;
-  try { return ["localhost", "127.0.0.1", "::1"].includes(new URL(a.apiBase).hostname); }
+  try { return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(new URL(a.apiBase).hostname); }
   catch (e) { return false; }
 };
 function isConfigured(a) {
