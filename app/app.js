@@ -29,6 +29,8 @@ function emptyState() {
     pinned: { convs: [], accounts: [], board: [] }, privateChats: [], dmHistory: {}, channelHistory: {}, hiddenConvs: [] };
   return window.WorkbenchDomain?.migrateState ? window.WorkbenchDomain.migrateState(fresh) : fresh;
 }
+let legacyCredentials = [];
+let credentialVaultReady = false;
 let state = loadState();
 function loadState() {
   for (const key of [STATE_KEY, OLD_STATE_KEY]) {
@@ -41,22 +43,27 @@ function loadState() {
           s.counters = s.counters && typeof s.counters === "object" && !Array.isArray(s.counters) ? s.counters : {};
           s.settings = s.settings && typeof s.settings === "object" && !Array.isArray(s.settings) ? s.settings : {};
           s.schedule = s.schedule && typeof s.schedule === "object" && !Array.isArray(s.schedule) ? s.schedule : {};
+          legacyCredentials = [];
           s.accounts = s.accounts.filter((a) => a && typeof a === "object" && !Array.isArray(a) &&
             typeof a.id === "string" && a.id.trim() && typeof a.platform === "string" && a.platform.trim())
-            .map((a) => ({
-              ...a,
+            .map((a) => {
+              const legacyKey = typeof a.apiKey === "string" ? a.apiKey : "";
+              if (legacyKey) legacyCredentials.push({ accountId: a.id, secret: legacyKey });
+              const { apiKey: _legacyApiKey, ...safeAccount } = a;
+              return ({
+              ...safeAccount,
               nickname: typeof a.nickname === "string" ? a.nickname : "",
               code: typeof a.code === "string" ? a.code : "",
               role: typeof a.role === "string" ? a.role : "成员",
               apiBase: typeof a.apiBase === "string" ? a.apiBase : "",
               model: typeof a.model === "string" ? a.model : "",
-              apiKey: typeof a.apiKey === "string" ? a.apiKey : "",
+              credentialConfigured: a.credentialConfigured === true || !!legacyKey,
               proxy: typeof a.proxy === "string" ? a.proxy : "",
               mode: ["web", "key", "local", "account"].includes(a.mode) ? a.mode :
                 (typeof a.apiKey === "string" && a.apiKey ? "key" : "account"),
               usage: a.usage && typeof a.usage === "object" && !Array.isArray(a.usage) ? a.usage :
                 { calls: 0, prompt: 0, completion: 0, total: 0 }
-            }));
+            });
           const sanitizeOrg = (node, depth = 0) => {
             if (!node || typeof node !== "object" || Array.isArray(node)) return emptyOrg();
             node.id = typeof node.id === "string" ? node.id : (depth === 0 ? "root" : "group-" + depth);
@@ -73,7 +80,7 @@ function loadState() {
           s.hiddenConvs = Array.isArray(s.hiddenConvs) ? s.hiddenConvs : [];
           s.channelHistory = s.channelHistory && typeof s.channelHistory === "object" && !Array.isArray(s.channelHistory) ? s.channelHistory : {};
           const DEMO_IDS = new Set(["a1","a2","a3","a4","a5","a6","a7","a8","a9","a10","a11"]);
-          s.accounts = s.accounts.filter((a) => !(DEMO_IDS.has(a.id) && !a.apiKey && !a.apiBase));
+          s.accounts = s.accounts.filter((a) => !(DEMO_IDS.has(a.id) && !a.credentialConfigured && !a.apiBase));
           s.accounts.forEach((a) => { normalizeQuota(a); a.nickname ||= a.code || a.platform; a.code ||= a.platform + "-01"; a.role ||= "成员";
             a.usage ||= { calls: 0, prompt: 0, completion: 0, total: 0 }; });
           const alive = new Set(s.accounts.map((a) => a.id));
@@ -106,8 +113,11 @@ function setStorageStatus(ok, error) {
   el.dataset.state = ok ? "ok" : "error";
 }
 function saveState() {
+  if (!credentialVaultReady && legacyCredentials.length) return false;
   try {
-    localStorage.setItem(STATE_KEY, JSON.stringify(state));
+    const safeState = JSON.parse(JSON.stringify(state));
+    (safeState.accounts || []).forEach((account) => { delete account.apiKey; });
+    localStorage.setItem(STATE_KEY, JSON.stringify(safeState));
     setStorageStatus(true);
     return true;
   } catch (e) {
@@ -120,6 +130,32 @@ function saveState() {
     return false;
   }
 }
+async function initializeCredentialVault() {
+  const invoke = window.__TAURI__?.core?.invoke;
+  if (legacyCredentials.length && !invoke) {
+    alert("安全迁移未完成：检测到旧版明文 API Key，但当前不是桌面版。请在桌面版打开本工作区；模型调用已暂停。");
+    return;
+  }
+  try {
+    if (invoke) {
+      for (const item of legacyCredentials) await invoke("set_api_credential", { accountId: item.accountId, secret: item.secret });
+      for (const account of state.accounts) {
+        if (!legacyCredentials.some((item) => item.accountId === account.id)) {
+          account.credentialConfigured = await invoke("api_credential_status", { accountId: account.id });
+        } else account.credentialConfigured = true;
+      }
+    } else state.accounts.forEach((account) => { account.credentialConfigured = false; });
+    credentialVaultReady = true;
+    if (!saveState()) throw new Error("不含密钥的账号状态无法保存；旧明文数据仍保留");
+    legacyCredentials.forEach((item) => { item.secret = ""; });
+    legacyCredentials = [];
+    localStorage.removeItem(OLD_STATE_KEY);
+  } catch (error) {
+    credentialVaultReady = false;
+    alert("系统密钥库迁移失败。旧数据未清除，模型调用已暂停。请检查系统凭据管理器后重试。原因：" + (typeof error === "string" ? error : error?.message || "未知错误"));
+  }
+}
+
 function exportWorkbenchBackup() {
   // 备份保留聊天、组织、任务和设置，但故意不导出 API Key，避免密钥落入普通文件。
   const snapshot = JSON.parse(JSON.stringify(state));
@@ -164,7 +200,7 @@ async function importWorkbenchBackup(file) {
   incoming.accounts = incoming.accounts.filter((account) => account && account.id && account.platform).map((account) => {
     const local = current.get(account.id);
     return { ...account,
-      apiKey: local && local.platform === account.platform ? (local.apiKey || "") : "",
+      credentialConfigured: false,
       proxy: ""
     };
   });
@@ -328,7 +364,7 @@ function addAccount(s, data, save = true) {
     quotaPercent: data.quotaPercent === undefined || data.quotaPercent === "" ? null : clampPercent(data.quotaPercent),
     quota: "available", disabled: false,
     apiBase: data.apiBase || "", model: data.model || "",
-    apiKey: data.apiKey || "", proxy: data.proxy || "", avatarId: data.avatarId || "", avatarCustom: "", mode: data.mode || (data.apiKey?"key":"account"), loginStatus: data.mode==="key"?"Key已配置":data.mode==="local"?"本地就绪":"待登录", modelName: data.modelName || data.model || "", risk:"",
+    credentialConfigured: data.credentialConfigured === true, proxy: data.proxy || "", avatarId: data.avatarId || "", avatarCustom: "", mode: data.mode || (data.credentialConfigured?"key":"account"), loginStatus: data.mode==="key"?"Key已配置":data.mode==="local"?"本地就绪":"待登录", modelName: data.modelName || data.model || "", risk:"",
     usage: { calls: 0, prompt: 0, completion: 0, total: 0 }, lastTest: "", loginUrl: data.loginUrl || "", signin: data.signin || "", lastSignin: "",
   };
   normalizeQuota(acc);
@@ -1114,17 +1150,21 @@ function renderPool() {
       const name = prompt(`给 ${acc.code} 改昵称（群聊显示昵称，编号不变）`, acc.nickname);
       if (name && name.trim()) { acc.nickname = name.trim(); saveState(); renderPool(); refreshAll(); }
     };
-    row.querySelector('[data-op="edit"]').onclick = () => {
+    row.querySelector('[data-op="edit"]').onclick = async () => {
       const apiBase = prompt("API 地址（OpenAI 兼容，如 https://api.deepseek.com/v1）", acc.apiBase);
       if (apiBase === null) return;
       const model = prompt("模型名（如 deepseek-chat）", acc.model);
       if (model === null) return;
-      const apiKey = prompt(`API Key（保存在本机浏览器存储，当前未加密；当前 ${window.WorkbenchAPI.maskKey(acc.apiKey)}；留空=不改，填 - =清除）`, "");
+      const apiKey = prompt("API Key（仅写入操作系统安全凭据库；留空=不改，填 - =清除）", "");
       if (apiKey === null) return;
+      const invoke = window.__TAURI__?.core?.invoke;
+      if (apiKey.trim() && !invoke) { alert("浏览器预览模式禁止保存 API Key，请使用桌面版。"); return; }
+      if (apiKey.trim() === "-" && invoke) await invoke("delete_api_credential", { accountId: acc.id });
+      else if (apiKey.trim() && invoke) await invoke("set_api_credential", { accountId: acc.id, secret: apiKey.trim() });
       const proxy = prompt("代理地址（可选，自备，如 http://127.0.0.1:7890）", acc.proxy);
       if (proxy === null) return;
       Object.assign(acc, { apiBase: apiBase.trim(), model: model.trim(),
-        apiKey: apiKey.trim() === "" ? acc.apiKey : apiKey.trim() === "-" ? "" : apiKey.trim(), proxy,
+        credentialConfigured: apiKey.trim() === "" ? acc.credentialConfigured === true : apiKey.trim() !== "-", proxy,
         mode: /localhost|127\.0\.0\.1/.test(apiBase) ? "local" : "key" });
       // 同步账号默认接入入口，避免编辑 API 地址后成员模型仍打到旧 endpoint。
       const primaryRoute = (state.accessRoutes || []).find((r) => r.id === acc.primaryAccessRouteId && r.accountId === acc.id);
@@ -1139,8 +1179,10 @@ function renderPool() {
     row.querySelector('[data-op="toggle"]').onclick = () => {
       acc.disabled = !acc.disabled; saveState(); renderPool(); refreshAll();
     };
-    row.querySelector('[data-op="del"]').onclick = () => {
+    row.querySelector('[data-op="del"]').onclick = async () => {
       if (!confirm(`删除 ${displayName(acc)}？编号 ${acc.code} 删除后不会复用。`)) return;
+      const invoke = window.__TAURI__?.core?.invoke;
+      if (invoke) { try { await invoke("delete_api_credential", { accountId: acc.id }); } catch (error) { alert("系统密钥库删除失败，账号未删除。请检查系统凭据管理器后重试。"); return; } }
       // 删除前留一份内存快照；如果本地保存失败，恢复账号和私聊记录，不制造“已删除”的假象。
       const previousState = JSON.parse(JSON.stringify(state));
       const dmId = "dm:" + acc.id;
@@ -1251,7 +1293,15 @@ $("#pool-form").onsubmit = async (e) => {
   if (!data.apiBase || !data.model || (data.mode === "key" && !data.apiKey)) {
     alert("没填全：API 地址、模型名必填，Key 模式还要填 Key（本地 Ollama 选本地模式免 Key）。"); return;
   }
-  const acc = addAccount(state, data);
+  const acc = addAccount(state, { ...data, credentialConfigured: false }, false);
+  if (data.mode === "key") {
+    const invoke = window.__TAURI__?.core?.invoke;
+    if (!invoke) { state.accounts = state.accounts.filter((item) => item.id !== acc.id); alert("浏览器预览模式禁止保存或使用 API Key，请安装桌面版。"); return; }
+    try { await invoke("set_api_credential", { accountId: acc.id, secret: data.apiKey }); acc.credentialConfigured = true; }
+    catch (error) { state.accounts = state.accounts.filter((item) => item.id !== acc.id); alert("系统安全凭据库写入失败，账号未创建：" + (typeof error === "string" ? error : error?.message || "未知错误")); return; }
+  }
+  delete data.apiKey;
+  if (!saveState()) { state.accounts = state.accounts.filter((item) => item.id !== acc.id); alert("账号资料保存失败，未完成添加。"); return; }
   e.target.reset(); applyPreset(); renderPool(); refreshAll();
   say("all", "", `新账号 ${displayName(acc)} 已加入，正在真发测试请求验证连通…`, { sys: true });
   try {
@@ -1310,7 +1360,7 @@ function quotaDetailHtml(a) {
     <div class="kv"><span>用量（本机统计）</span><span>调用 ${a.usage?.calls || 0} 次 · 输入 token ${a.usage?.prompt || 0} · 输出 ${a.usage?.completion || 0}</span></div>
     <div class="kv"><span>API 地址</span><span>${esc(a.apiBase || "未填")}</span></div>
     <div class="kv"><span>模型</span><span>${esc(a.model || "未填")}</span></div>
-    <div class="kv"><span>Key</span><span>${esc(window.WorkbenchAPI.maskKey(a.apiKey))}（只存本地）</span></div>
+    <div class="kv"><span>Key</span><span>${a.credentialConfigured ? "已存入系统安全凭据库（不显示明文）" : "未配置"}</span></div>
     <div class="kv"><span>最近测试</span><span>${esc(a.lastTest || "未测试")}</span></div>
     <div class="quota-detail-ops">
       <button class="primary" data-op="q-dm">私聊</button>
@@ -1462,4 +1512,5 @@ if (refreshBtn) refreshBtn.onclick = () => location.reload();
 function refreshAll() { refreshTree(); renderChannels(); renderMessages(); syncPanels(); if (!$("#quota-view").hidden) renderQuota(); }
 $("#version-label").textContent = "v" + VERSION;
 refreshAll();
-say("all", "", "欢迎来到多AI智能工作台 v" + VERSION + "。先点「添加AI账号」填你的 API Key（或本地 Ollama），测试连通后在总群发任务，成员真调用各自 API 干活。", { sys: true });
+void initializeCredentialVault();
+say("all", "", "欢迎来到多AI智能工作台 v" + VERSION + "。API Key 仅允许存入系统安全凭据库；浏览器预览模式不能保存或使用 Key。", { sys: true });
