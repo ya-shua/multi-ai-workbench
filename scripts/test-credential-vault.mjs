@@ -38,9 +38,7 @@ assert.match(api, /a\.credentialConfigured === true/);
 
 assert.match(native, /async fn api_http_post_for_account/);
 assert.match(native, /credential_store::get_api_credential_for_request\(&id, &url\)/);
-assert.match(native, /NativeRequestApprovals/);
-assert.match(native, /Duration::from_secs\(300\)/);
-assert.match(native, /ensure_native_request_approval\(app, approvals, id\.clone\(\), origin\)\.await/);
+assert.doesNotMatch(native, /NativeRequestApprovals|ensure_native_request_approval|Duration::from_secs\(300\)/);
 assert.match(native, /blocking_show\(\)/);
 assert.match(native, /redirect\(reqwest::redirect::Policy::none\(\)\)/);
 assert.doesNotMatch(native, /api_key: Option<String>/);
@@ -65,4 +63,4 @@ const clearAt = app.indexOf("localStorage.removeItem(OLD_STATE_KEY)", persistAt)
 assert.ok(migrateAt >= 0 && persistAt > migrateAt && clearAt > persistAt,
   "旧明文只能在所有凭据写入并保存脱敏状态后清理");
 
-console.log("credential vault security regression tests passed");
+console.log("local credential vault regression tests passed");
