@@ -76,8 +76,18 @@ pub async fn set_api_credential(app: tauri::AppHandle, account_id: String, secre
     if !approved {
         return Err("用户取消了 API Key 保存；系统凭据库未修改".into());
     }
+    store_api_credential(&account_id, secret.as_str(), &api_url)
+}
+
+fn store_api_credential(account_id: &str, raw_secret: &str, api_url: &str) -> Result<(), String> {
+    validate_account_id(account_id)?;
+    let secret = Zeroizing::new(raw_secret.to_string());
+    if secret.trim().is_empty() || secret.len() > MAX_SECRET_BYTES || secret.contains('\r') || secret.contains('\n') {
+        return Err("API Key 为空、包含换行或超过 2 KiB，未保存".into());
+    }
+    let origin = canonical_api_origin(api_url)?;
     let record = Zeroizing::new(format!("{origin}\n{}", secret.as_str()));
-    let item = entry(&account_id)?;
+    let item = entry(account_id)?;
     item.set_password(record.as_str())
         .map_err(|_| "系统密钥库写入失败；未确认凭据已保存".to_string())?;
     let verified = Zeroizing::new(item.get_password()
@@ -161,7 +171,7 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn windows_credential_manager_round_trip_and_origin_binding() {
-        use super::{api_credential_status, delete_api_credential, get_api_credential_for_request, set_api_credential};
+        use super::{api_credential_status, delete_api_credential, get_api_credential_for_request, store_api_credential};
         use std::time::{SystemTime, UNIX_EPOCH};
 
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
@@ -169,7 +179,7 @@ mod tests {
         let secret = "ci-only-secret-not-a-real-provider-key";
         let api_url = "https://api.example.test/v1";
 
-        set_api_credential(account_id.clone(), secret.to_string(), api_url.to_string()).unwrap();
+        store_api_credential(&account_id, secret, api_url).unwrap();
         assert!(api_credential_status(account_id.clone(), api_url.to_string()).unwrap());
         assert!(!api_credential_status(account_id.clone(), "https://attacker.example/v1".to_string()).unwrap());
         assert_eq!(get_api_credential_for_request(&account_id, api_url).unwrap().as_str(), secret);
