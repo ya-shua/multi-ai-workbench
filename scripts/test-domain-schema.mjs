@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
-  migrateState, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, getProjectKnowledge, publishProjectKnowledge, recordProjectTaskRun, getProjectTaskRuns, shareProjectKnowledge, revokeProjectKnowledgeShare, removeAccountBindings
+  migrateState, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, restoreProjectKnowledgeVersion, getProjectKnowledge, publishProjectKnowledge, recordProjectTaskRun, getProjectTaskRuns, shareProjectKnowledge, revokeProjectKnowledgeShare, removeAccountBindings
 } = require("../app/domain.js");
 
 const legacy = {
@@ -232,6 +232,23 @@ assert.equal(state.projectKnowledgeHistory.some(x => x.knowledgeId === privateKn
   true, "资料更新和发布必须保留历史版本");
 assert.equal(state.projectKnowledgeHistory.some(x => x.knowledgeId === privateKnowledge.id && x.confidence === "已验证" && x.verification === "已验证"),
   true, "历史版本必须保留可信度和验证状态");
+const revisionOne = state.projectKnowledgeHistory.find(x =>
+  x.knowledgeId === privateKnowledge.id && x.version === 1);
+assert.ok(revisionOne, "正式发布前的版本应保留可定位的历史记录");
+const beforeRestoreVersion = privateKnowledge.version;
+restoreProjectKnowledgeVersion(state, privateKnowledge.id, revisionOne.id);
+assert.equal(privateKnowledge.version, beforeRestoreVersion + 1,
+  "恢复历史版本必须生成新版本，而不是覆盖版本号");
+assert.equal(privateKnowledge.content, revisionOne.content,
+  "恢复操作应还原目标历史版本的资料内容");
+assert.equal(privateKnowledge.access, "project",
+  "恢复旧内容不得把当前项目共享范围降级成小组内部");
+assert.equal(state.projectKnowledgeHistory.some(x =>
+  x.knowledgeId === privateKnowledge.id && x.version === beforeRestoreVersion),
+  true, "恢复前的当前内容也必须自动归档");
+assert.throws(() => restoreProjectKnowledgeVersion(state, privateKnowledge.id, "missing-revision"),
+  /历史版本不存在/,
+  "不能恢复不存在或不属于该资料的历史版本");
 assert.throws(() => saveProjectKnowledge(state, {
   id: privateKnowledge.id, projectId: "project-default", title: "跨项目覆盖", content: "不允许"
 }), /资料不存在或不属于当前项目/);
