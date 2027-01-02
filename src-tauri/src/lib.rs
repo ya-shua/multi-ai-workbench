@@ -55,6 +55,86 @@ fn open_account_window(
 }
 
 
+fn canonical_git_root(raw: &str) -> Result<std::path::PathBuf, String> {
+    let requested = std::path::Path::new(raw);
+    if !requested.is_absolute() {
+        return Err("工作区路径必须是绝对路径".into());
+    }
+    let requested = requested.canonicalize().map_err(|e| format!("无法访问工作区目录: {e}"))?;
+    if !requested.is_dir() {
+        return Err("选择的工作区不是目录".into());
+    }
+    let output = std::process::Command::new("git")
+        .args(["rev-parse", "--show-toplevel"])
+        .current_dir(&requested)
+        .output()
+        .map_err(|e| format!("无法启动 Git，请确认已安装 Git: {e}"))?;
+    if !output.status.success() {
+        return Err("所选目录不是 Git 仓库".into());
+    }
+    let root_text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let root = std::path::PathBuf::from(root_text).canonicalize()
+        .map_err(|e| format!("无法解析 Git 仓库根目录: {e}"))?;
+    Ok(root)
+}
+
+#[tauri::command]
+fn inspect_git_workspace(workspace_path: String) -> Result<serde_json::Value, String> {
+    let root = canonical_git_root(&workspace_path)?;
+    let run = |args: &[&str]| -> Result<String, String> {
+        let output = std::process::Command::new("git").args(args).current_dir(&root)
+            .output().map_err(|e| format!("执行 Git 命令失败: {e}"))?;
+        if !output.status.success() {
+            return Err(format!("Git {} 失败: {}", args.join(" "), String::from_utf8_lossy(&output.stderr).trim()));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    };
+    let branch = run(&["rev-parse", "--abbrev-ref", "HEAD"])?;
+    let commit_sha = run(&["rev-parse", "HEAD"])?;
+    let status = run(&["status", "--short", "--branch"])?;
+    let tracked = run(&["diff", "--name-only", "HEAD", "--"])?;
+    let untracked = run(&["ls-files", "--others", "--exclude-standard"])?;
+    let changed_files = tracked.lines().chain(untracked.lines())
+        .map(str::trim).filter(|s| !s.is_empty())
+        .map(str::to_string).collect::<std::collections::BTreeSet<_>>()
+        .into_iter().collect::<Vec<_>>();
+    Ok(serde_json::json!({
+        "root": root.to_string_lossy(),
+        "branch": branch,
+        "commitSha": commit_sha,
+        "status": status,
+        "changedFiles": changed_files,
+        "verification": "已由本机 Git 命令读取"
+    }))
+}
+
+#[tauri::command]
+fn read_workspace_text_file(workspace_path: String, relative_path: String) -> Result<serde_json::Value, String> {
+    let root = canonical_git_root(&workspace_path)?;
+    let relative = std::path::Path::new(&relative_path);
+    if relative.as_os_str().is_empty() || relative.is_absolute() ||
+        relative.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_))) {
+        return Err("文件路径必须是工作区内的相对路径，不能包含 ..".into());
+    }
+    let candidate = root.join(relative);
+    let path = candidate.canonicalize().map_err(|e| format!("无法读取文件: {e}"))?;
+    if !path.starts_with(&root) || !path.is_file() {
+        return Err("文件不在所选 Git 工作区内，或不是普通文件".into());
+    }
+    let metadata = std::fs::metadata(&path).map_err(|e| e.to_string())?;
+    if metadata.len() > 1_048_576 {
+        return Err("单个文本文件最大支持 1 MiB".into());
+    }
+    let bytes = std::fs::read(&path).map_err(|e| format!("读取文件失败: {e}"))?;
+    let content = String::from_utf8(bytes).map_err(|_| "该文件不是 UTF-8 文本，未读取".to_string())?;
+    Ok(serde_json::json!({
+        "path": relative.to_string_lossy(),
+        "size": metadata.len(),
+        "content": content,
+        "verification": "已由本机文件系统读取"
+    }))
+}
+
 fn validate_api_url(raw: &str) -> Result<reqwest::Url, String> {
     let parsed = reqwest::Url::parse(raw).map_err(|e| format!("API 地址不合法: {e}"))?;
     let local_http = parsed.scheme() == "http"
@@ -106,7 +186,7 @@ async fn api_http_post(
 
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![open_account_window, api_http_post])
+        .invoke_handler(tauri::generate_handler![open_account_window, api_http_post, inspect_git_workspace, read_workspace_text_file])
         .run(tauri::generate_context!())
         .expect("启动多AI智能工作台失败");
 }
