@@ -164,6 +164,9 @@ mod tests {
         assert_eq!(get_api_credential_for_request(&account_id, api_url).unwrap().as_str(), secret);
         assert!(get_api_credential_for_request(&account_id, "https://attacker.example/v1").is_err());
         delete_api_credential(account_id.clone()).unwrap();
+        assert!(!api_credential_status(account_id.clone(), api_url.to_string()).unwrap());
+        // Reset is retry-safe: deleting an already absent credential must succeed.
+        delete_api_credential(account_id.clone()).unwrap();
         assert!(!api_credential_status(account_id, api_url.to_string()).unwrap());
     }
 
