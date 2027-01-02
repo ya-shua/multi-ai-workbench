@@ -79,7 +79,7 @@ async function callChat(account, messages, timeoutMs = 120000) {
   const data = await fetchJson(base + "/chat/completions", {
     method: "POST", headers,
     body: JSON.stringify({ model, messages }),
-  }, timeoutMs, account.id);
+  }, timeoutMs, isLocal(account) ? null : account.id);
   const text = data.choices?.[0]?.message?.content || "";
   if (!text) throw new Error("接口返回空内容：" + JSON.stringify(data).slice(0, 160));
   const u = data.usage;
