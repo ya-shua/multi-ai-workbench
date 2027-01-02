@@ -1,8 +1,7 @@
 use zeroize::Zeroizing;
 
-//! OS-backed credential storage. Secrets are scoped to a stable account ID.
-//! This module is a backend foundation; callers must migrate all persistence and
-//! request paths before claiming end-to-end secure credential handling.
+//! L4 API credentials are stored only in the operating-system credential vault.
+//! Each secret is cryptographically associated with the exact API origin it may access.
 
 const SERVICE: &str = "io.github.multi-ai-workbench.api-credential.v1";
 const MAX_ACCOUNT_ID_BYTES: usize = 128;
@@ -25,36 +24,64 @@ fn entry(account_id: &str) -> Result<keyring::Entry, String> {
         .map_err(|_| "无法初始化系统凭据存储，请检查系统密钥库是否可用".to_string())
 }
 
-/// Store a credential and verify it can immediately be read back.
-/// The secret is never returned to the frontend or included in errors.
-#[tauri::command]
-pub fn set_api_credential(account_id: String, secret: String) -> Result<(), String> {
-    let secret = Zeroizing::new(secret);
-    if secret.trim().is_empty() || secret.len() > MAX_SECRET_BYTES {
-        return Err("API Key 为空或超过 16 KiB，未保存".into());
+fn canonical_api_origin(raw: &str) -> Result<String, String> {
+    let parsed = reqwest::Url::parse(raw).map_err(|_| "API 地址不合法，无法绑定凭据主机".to_string())?;
+    let local_http = parsed.scheme() == "http"
+        && matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    if parsed.scheme() != "https" && !local_http {
+        return Err("凭据只允许绑定 HTTPS 主机；HTTP 仅允许本机 Ollama".into());
     }
+    if !parsed.username().is_empty() || parsed.password().is_some()
+        || parsed.query().is_some() || parsed.fragment().is_some()
+    {
+        return Err("API 地址不能包含嵌入式凭据、查询参数或片段".into());
+    }
+    Ok(parsed.origin().ascii_serialization())
+}
+
+// One vault entry holds origin + newline + secret so updates are atomic at the
+// credential-record level. The complete record is zeroized when it leaves scope.
+fn decode_record(record: &str) -> Option<(&str, &str)> {
+    record.split_once('\n')
+}
+
+#[tauri::command]
+pub fn set_api_credential(account_id: String, secret: String, api_url: String) -> Result<(), String> {
+    let secret = Zeroizing::new(secret);
+    if secret.trim().is_empty() || secret.len() > MAX_SECRET_BYTES || secret.contains(['\r', '\n']) {
+        return Err("API Key 为空、包含换行或超过 16 KiB，未保存".into());
+    }
+    let origin = canonical_api_origin(&api_url)?;
+    let record = Zeroizing::new(format!("{origin}\n{}", secret.as_str()));
     let item = entry(&account_id)?;
-    item.set_password(secret.as_str())
+    item.set_password(record.as_str())
         .map_err(|_| "系统密钥库写入失败；未确认凭据已保存".to_string())?;
     let verified = Zeroizing::new(item.get_password()
-        .map_err(|_| "凭据已写入但回读校验失败，请勿关闭应用；请重新授权".to_string())?);
-    if verified.as_str() != secret.as_str() {
+        .map_err(|_| "凭据已写入但回读校验失败，请重新授权".to_string())?);
+    let (verified_origin, verified_secret) = decode_record(verified.as_str())
+        .ok_or_else(|| "系统密钥库记录格式不正确，请重新授权".to_string())?;
+    if verified_origin != origin || verified_secret != secret.as_str() {
         return Err("系统密钥库回读校验不一致，请重新授权".into());
     }
     Ok(())
 }
 
-/// Internal native-only accessor. This function is deliberately not a Tauri command:
-/// secret material must never be returned to the WebView.
-pub(crate) fn get_api_credential_for_request(account_id: &str) -> Result<Zeroizing<String>, String> {
+/// Internal native-only accessor. The secret never crosses IPC back to WebView.
+pub(crate) fn get_api_credential_for_request(account_id: &str, api_url: &str) -> Result<Zeroizing<String>, String> {
+    let expected_origin = canonical_api_origin(api_url)?;
     let item = entry(account_id)?;
-    item.get_password().map(Zeroizing::new).map_err(|error| match error {
+    let record = Zeroizing::new(item.get_password().map_err(|error| match error {
         keyring::Error::NoEntry => "该账号尚未在系统密钥库中配置 API Key".to_string(),
         _ => "读取系统凭据失败；请检查系统密钥库是否已解锁".to_string(),
-    })
+    })?);
+    let (stored_origin, secret) = decode_record(record.as_str())
+        .ok_or_else(|| "该账号的凭据缺少主机绑定信息，请重新输入 API Key".to_string())?;
+    if stored_origin != expected_origin {
+        return Err("API Key 已绑定到其他 API 主机；请重新授权后使用".into());
+    }
+    Ok(Zeroizing::new(secret.to_string()))
 }
 
-/// Delete only the credential bound to this exact stable account ID.
 #[tauri::command]
 pub fn delete_api_credential(account_id: String) -> Result<(), String> {
     let item = entry(&account_id)?;
@@ -64,12 +91,17 @@ pub fn delete_api_credential(account_id: String) -> Result<(), String> {
     }
 }
 
-/// Report presence only. Never return secret material to the frontend.
 #[tauri::command]
-pub fn api_credential_status(account_id: String) -> Result<bool, String> {
+pub fn api_credential_status(account_id: String, api_url: String) -> Result<bool, String> {
+    let expected_origin = canonical_api_origin(&api_url)?;
     let item = entry(&account_id)?;
     match item.get_password() {
-        Ok(_) => Ok(true),
+        Ok(value) => {
+            let record = Zeroizing::new(value);
+            Ok(decode_record(record.as_str())
+                .map(|(origin, secret)| origin == expected_origin && !secret.is_empty())
+                .unwrap_or(false))
+        }
         Err(keyring::Error::NoEntry) => Ok(false),
         Err(_) => Err("无法读取系统密钥库状态；请检查系统密钥库是否已解锁".into()),
     }
@@ -77,28 +109,47 @@ pub fn api_credential_status(account_id: String) -> Result<bool, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_account_id;
+    use super::{canonical_api_origin, decode_record, validate_account_id};
 
     #[test]
     fn accepts_stable_account_identifiers() {
         assert!(validate_account_id("account_01-A").is_ok());
     }
 
+    #[test]
+    fn binds_credentials_to_exact_api_origin() {
+        assert_eq!(canonical_api_origin("https://api.example.com/v1/chat/completions").unwrap(), "https://api.example.com");
+        assert_eq!(canonical_api_origin("https://api.example.com/other").unwrap(), "https://api.example.com");
+        assert_ne!(canonical_api_origin("https://api.example.com").unwrap(), canonical_api_origin("https://evil.example").unwrap());
+        assert_eq!(canonical_api_origin("http://localhost:11434/api/chat").unwrap(), "http://localhost:11434");
+        assert!(canonical_api_origin("http://192.168.1.5:11434").is_err());
+        assert!(canonical_api_origin("https://api.example.com/?key=x").is_err());
+    }
+
+    #[test]
+    fn rejects_unbound_or_malformed_credential_records() {
+        assert!(decode_record("legacy-plaintext-key").is_none());
+        assert_eq!(decode_record("https://api.example.com\\nsecret"), Some(("https://api.example.com", "secret")));
+    }
+
     #[cfg(target_os = "windows")]
     #[test]
-    fn windows_credential_manager_round_trip() {
+    fn windows_credential_manager_round_trip_and_origin_binding() {
         use super::{api_credential_status, delete_api_credential, get_api_credential_for_request, set_api_credential};
         use std::time::{SystemTime, UNIX_EPOCH};
 
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let account_id = format!("ci-test-{nonce}");
         let secret = "ci-only-secret-not-a-real-provider-key";
+        let api_url = "https://api.example.test/v1";
 
-        set_api_credential(account_id.clone(), secret.to_string()).unwrap();
-        assert_eq!(api_credential_status(account_id.clone()).unwrap(), true);
-        assert_eq!(get_api_credential_for_request(&account_id).unwrap(), secret);
+        set_api_credential(account_id.clone(), secret.to_string(), api_url.to_string()).unwrap();
+        assert!(api_credential_status(account_id.clone(), api_url.to_string()).unwrap());
+        assert!(!api_credential_status(account_id.clone(), "https://attacker.example/v1".to_string()).unwrap());
+        assert_eq!(get_api_credential_for_request(&account_id, api_url).unwrap().as_str(), secret);
+        assert!(get_api_credential_for_request(&account_id, "https://attacker.example/v1").is_err());
         delete_api_credential(account_id.clone()).unwrap();
-        assert_eq!(api_credential_status(account_id).unwrap(), false);
+        assert!(!api_credential_status(account_id, api_url.to_string()).unwrap());
     }
 
     #[test]
