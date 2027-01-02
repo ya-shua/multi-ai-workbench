@@ -193,7 +193,12 @@ async function initializeCredentialVault() {
         if (account.mode === "key" && account.apiBase) {
           // Re-check the stored origin after migration; a legacy Key from an older host
           // must not appear authorized for a newer endpoint.
-          account.credentialConfigured = await invoke("api_credential_status", { accountId: account.id, apiUrl: account.apiBase });
+          try {
+            account.credentialConfigured = await invoke("api_credential_status", { accountId: account.id, apiUrl: account.apiBase });
+          } catch {
+            // An unavailable OS vault should disable cloud calls, not prevent the local workspace from opening.
+            account.credentialConfigured = false;
+          }
         } else account.credentialConfigured = false;
       }
     } else state.accounts.forEach((account) => { account.credentialConfigured = false; });
