@@ -1315,15 +1315,19 @@ $("#pool-form").onsubmit = async (e) => {
   if (!data.apiBase || !data.model || (data.mode === "key" && !data.apiKey)) {
     alert("没填全：API 地址、模型名必填，Key 模式还要填 Key（本地 Ollama 选本地模式免 Key）。"); return;
   }
+  const credentialInvoke = window.__TAURI__?.core?.invoke;
   const acc = addAccount(state, { ...data, credentialConfigured: false }, false);
   if (data.mode === "key") {
-    const invoke = window.__TAURI__?.core?.invoke;
-    if (!invoke) { state.accounts = state.accounts.filter((item) => item.id !== acc.id); alert("浏览器预览模式禁止保存或使用 API Key，请安装桌面版。"); return; }
-    try { await invoke("set_api_credential", { accountId: acc.id, secret: data.apiKey }); acc.credentialConfigured = true; }
+    if (!credentialInvoke) { state.accounts = state.accounts.filter((item) => item.id !== acc.id); alert("浏览器预览模式禁止保存或使用 API Key，请安装桌面版。"); return; }
+    try { await credentialInvoke("set_api_credential", { accountId: acc.id, secret: data.apiKey }); acc.credentialConfigured = true; }
     catch (error) { state.accounts = state.accounts.filter((item) => item.id !== acc.id); alert("系统安全凭据库写入失败，账号未创建：" + (typeof error === "string" ? error : error?.message || "未知错误")); return; }
   }
   delete data.apiKey;
-  if (!saveState()) { state.accounts = state.accounts.filter((item) => item.id !== acc.id); alert("账号资料保存失败，未完成添加。"); return; }
+  if (!saveState()) {
+    state.accounts = state.accounts.filter((item) => item.id !== acc.id);
+    if (credentialInvoke && data.mode === "key") { try { await credentialInvoke("delete_api_credential", { accountId: acc.id }); } catch {} }
+    alert("账号资料保存失败，未完成添加；已尝试清理对应系统凭据。"); return;
+  }
   e.target.reset(); applyPreset(); renderPool(); refreshAll();
   say("all", "", `新账号 ${displayName(acc)} 已加入，正在真发测试请求验证连通…`, { sys: true });
   try {
