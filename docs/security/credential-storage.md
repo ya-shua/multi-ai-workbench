@@ -7,7 +7,7 @@
 - API Key 由桌面端 Rust 后端保存到操作系统凭据库：Windows Credential Manager、macOS Keychain 或 Linux Secret Service。
 - WebView 前端只保存账号资料和凭据配置状态，不把 Key 写入 localStorage、普通配置文件或备份。
 - 模型请求由本机后端读取对应账号的 Key 并发出；Key 不回传给前端，也不发送给 AI 模型作为对话内容。
-- 新增或更换 Key 时显示一次系统确认；普通模型请求不弹授权框、不设置 5 分钟授权窗口。
+- 用户在账号表单中主动保存/更换 Key 时直接写入系统凭据库；不额外弹窗，不设置请求授权窗口。
 - API Key 与账号及 API 主机绑定；修改 API 主机后需重新配置 Key。
 - 浏览器预览模式不保存、不调用云端 Key；请使用桌面版。
 - 本地 Ollama 不需要云端 Key。
