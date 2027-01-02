@@ -75,7 +75,7 @@
 - Rust 内部提供非 Tauri 命令的凭据读取函数；WebView 不存在读取明文 Secret 的 IPC。
 - 模型请求通过 `api_http_post_for_account` 传递 accountId；Rust 原生层按账号 ID 从 OS 凭据库取 Key，并在释放前核对请求 URL 的规范化 Origin。
 - 旧的 `api_http_post(api_key=...)` 命令已移除；前端不再从 Authorization 请求头拆 Key，也不把 Key 作为 HTTP IPC 参数传递。
-- 账号新增/编辑/删除已接入系统凭据库；凭据记录以单条记录原子保存“规范化 API Origin + Secret”，账号状态只保存是否已配置，不保存 Key。编辑 API 主机时，旧 Key 不会自动授权给新主机；必须重新输入 Key。切换到本地运行时会清理旧云端 Key。
+- 账号新增/编辑/删除已接入系统凭据库；凭据记录以单条记录原子保存“规范化 API Origin + Secret”，账号状态只保存是否已配置，不保存 Key。新增/轮换 Key 前由 Tauri 原生系统对话框展示账号与获准 API 主机，必须由用户明确确认后才写入系统密钥库；取消即不写入。编辑 API 主机时，旧 Key 不会自动授权给新主机；必须重新输入 Key。切换到本地运行时会清理旧云端 Key。
 - 启动迁移先逐条写入并回读校验；全部完成后才保存不含 Key 的状态并清除旧状态键。失败时不清除旧数据，并阻断 Key 调用。
 - 备份不导出 Key；导入不导入或沿用其他设备的 Key。
 - 浏览器预览模式拒绝保存/调用 Key；不做明文降级。
@@ -85,7 +85,7 @@
 仍未完成或未能证明的事项：
 
 - GitHub Actions Windows runner 已在提交 `617f4cb8ecc3bdf5ac05530dac35b9cc139b75ad` 完成 8/8 Rust 测试，包含 Windows Credential Manager 写入/读取/删除往返；后续 Zeroizing 改动的最新提交仍需再次通过 CI。CI runner 通过不等于用户实际 Windows 设备上的 Credential Manager/DPAPI 验收。
-- 尚未建立完整多用户身份认证与强 RBAC。Tauri 命令仍属于受信任应用前端的能力边界；若 WebView 本身遭受 XSS/恶意脚本控制，不能声称凭据代理可抵御该威胁。
+- 尚未建立完整多用户身份认证与强 RBAC。原生对话框为 Key 写入/轮换提供用户确认，但已配置 Key 的模型请求仍可由 WebView 调用；若 WebView 本身遭受 XSS/恶意脚本控制，不能声称凭据代理可抵御该威胁。后续仍需设计短时授权会话/任务级原生批准，并评估可用性。
 - 已实现 accountId + 规范化 API Origin 的原生绑定，并增加跨主机拒绝测试；仍需进一步加入原生管理操作确认、账号授权生命周期与凭据轮换流程。
 - macOS Keychain、Linux Secret Service 尚未做各自平台的真实运行验收。
 
