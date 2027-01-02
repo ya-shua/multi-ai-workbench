@@ -1447,7 +1447,7 @@ $("#btn-restore").onclick = async () => {
   if (!confirm("清空本地数据？账号、组织、聊天记录和本机系统密钥库中的 API Key 都会删除，不可恢复。建议先导出备份。")) return;
   const previousState = state;
   const invoke = window.__TAURI__?.core?.invoke;
-  const credentialAccounts = state.accounts.filter((account) => account.mode === "key" && account.credentialConfigured);
+  const credentialAccounts = state.accounts.filter((account) => account.mode === "key");
   const deletedIds = [];
   if (credentialAccounts.length && !invoke) {
     alert("无法访问本机系统密钥库，未清空数据。请在桌面版中重试。");
