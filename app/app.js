@@ -1120,7 +1120,7 @@ function renderPool() {
       return `<div class="pool-row${usable(a) ? "" : " grey"}" data-id="${a.id}">
         <div class="pool-main"><span class="pool-avatar">${avatarHtml(a)}</span><b>${esc(a.nickname)}</b> <span class="badge">${esc(a.code)}</span>
         <span class="badge">${esc(a.role)}</span><span class="badge ${qCls}">${statusText(a)}</span>
-        <span class="hint">${hasKey(a) ? `${apiVerified(a) ? "已验证真实连接" : "连接配置（尚未验证）"} · ${esc(a.model)} · Key ${esc(window.WorkbenchAPI.maskKey(a.apiKey))}` : a.mode === "web" ? `网页账号 · ${esc(window.WorkbenchAPI.WEB_PLATFORMS[a.platform]?.note || "")}${a.lastSignin ? " · 上次签到 " + esc(a.lastSignin) : ""}` : "未配置，不能干活"}</span>
+        <span class="hint">${hasKey(a) ? `${apiVerified(a) ? "已验证真实连接" : "连接配置（尚未验证）"} · ${esc(a.model)} · Key ${a.credentialConfigured ? "已存入系统密钥库" : "未配置"}` : a.mode === "web" ? `网页账号 · ${esc(window.WorkbenchAPI.WEB_PLATFORMS[a.platform]?.note || "")}${a.lastSignin ? " · 上次签到 " + esc(a.lastSignin) : ""}` : "未配置，不能干活"}</span>
         <span class="test-result hint"></span></div>
         <div class="pool-ops">
           <span class="hint">调用 ${a.usage?.calls || 0} 次 · token ${a.usage?.total || 0}</span>
@@ -1273,7 +1273,7 @@ function applyPreset() {
   }
   if (p) { q("apiBase").value = p.base; q("model").value = p.model; if (modeSel.value !== "local") modeSel.value = p.mode; }
   q("apiKey").required = modeSel.value === "key";
-  q("apiKey").placeholder = modeSel.value === "local" ? "本地 Ollama 不用 Key" : "保存在本机，当前未加密";
+  q("apiKey").placeholder = modeSel.value === "local" ? "本地 Ollama 不用 Key" : "写入操作系统安全凭据库，不进入普通存储";
 }
 platformSel.onchange = applyPreset; modeSel.onchange = applyPreset; applyPreset();
 $("#pool-form").onsubmit = async (e) => {
