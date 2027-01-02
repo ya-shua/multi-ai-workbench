@@ -377,6 +377,25 @@
     return record;
   }
 
+  function restoreProjectKnowledgeVersion(state, knowledgeId, revisionId) {
+    migrateState(state);
+    const item = state.projectKnowledge.find((record) => record.id === knowledgeId);
+    if (!item) throw new Error("资料不存在");
+    const revision = state.projectKnowledgeHistory.find((entry) =>
+      entry.id === revisionId && entry.knowledgeId === knowledgeId &&
+      entry.projectId === item.projectId);
+    if (!revision) throw new Error("历史版本不存在或不属于这份资料");
+    // 回滚内容与描述字段，但保留当前可见范围，避免旧版本无意改变访问权限。
+    return saveProjectKnowledge(state, {
+      id: item.id, projectId: item.projectId,
+      groupId: item.groupId || null, access: item.access,
+      title: revision.title, content: revision.content,
+      kind: revision.kind, source: revision.source,
+      confidence: revision.confidence, verification: revision.verification,
+      relatedTaskId: revision.relatedTaskId,
+    });
+  }
+
   function getProjectKnowledge(state, projectId, groupId = null) {
     const project = arr(state.projects).find((p) => p.id === projectId);
     if (!project) throw new Error("项目不存在");
@@ -528,7 +547,7 @@
     state.accounts = arr(state.accounts).filter((a) => a.id !== accountId);
   }
 
-  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, getProjectKnowledge, publishProjectKnowledge, recordProjectTaskRun, getProjectTaskRuns, shareProjectKnowledge, revokeProjectKnowledgeShare, removeAccountBindings };
+  const api = { SCHEMA_VERSION, migrateState, ensureModelVersion, linkModelToAccount, setProjectMemberModel, resolveProjectMemberBinding, createProject, createProjectGroup, createProjectRole, assignProjectMember, getProjectWorkspace, submitProjectArtifact, saveProjectKnowledge, restoreProjectKnowledgeVersion, getProjectKnowledge, publishProjectKnowledge, recordProjectTaskRun, getProjectTaskRuns, shareProjectKnowledge, revokeProjectKnowledgeShare, removeAccountBindings };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.WorkbenchDomain = api;
 })(typeof window !== "undefined" ? window : globalThis);
