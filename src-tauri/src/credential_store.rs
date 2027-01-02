@@ -49,6 +49,7 @@ fn decode_record(record: &str) -> Option<(&str, &str)> {
 
 #[tauri::command]
 pub async fn set_api_credential(app: tauri::AppHandle, account_id: String, secret: String, api_url: String) -> Result<(), String> {
+    validate_account_id(&account_id)?;
     let secret = Zeroizing::new(secret);
     if secret.trim().is_empty() || secret.len() > MAX_SECRET_BYTES || secret.contains('\r') || secret.contains('\n') {
         return Err("API Key 为空、包含换行或超过 2 KiB，未保存".into());
