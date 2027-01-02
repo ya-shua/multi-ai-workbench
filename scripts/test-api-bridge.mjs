@@ -17,6 +17,7 @@ const context = {
 vm.runInNewContext(source, context);
 const api = context.window.WorkbenchAPI;
 assert.equal(api.isConfigured({ mode: "key", apiBase: "https://attacker.example/path/localhost", model: "m", credentialConfigured: false }), false);
+assert.equal(api.isLocal({ mode: "local", apiBase: "http://[::1]:11434" }), true, "IPv6 loopback must be recognized as local");
 
 const result = await api.callChat({
   id: "account-123", mode: "key", credentialConfigured: true,
