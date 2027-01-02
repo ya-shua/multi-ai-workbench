@@ -34,11 +34,11 @@ pub fn set_api_credential(account_id: String, secret: String) -> Result<(), Stri
         return Err("API Key 为空或超过 16 KiB，未保存".into());
     }
     let item = entry(&account_id)?;
-    item.set_password(&secret)
+    item.set_password(secret.as_str())
         .map_err(|_| "系统密钥库写入失败；未确认凭据已保存".to_string())?;
     let verified = Zeroizing::new(item.get_password()
         .map_err(|_| "凭据已写入但回读校验失败，请勿关闭应用；请重新授权".to_string())?);
-    if verified != secret {
+    if verified.as_str() != secret.as_str() {
         return Err("系统密钥库回读校验不一致，请重新授权".into());
     }
     Ok(())
