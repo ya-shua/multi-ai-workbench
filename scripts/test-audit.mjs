@@ -56,7 +56,8 @@ ok("项目页可按成员职位配置具体模型与接入入口",
   v2Source.includes("该职位的模型和接入入口已保存"));
 ok("显式指定无效模型接入入口不得回退",
   read("app/domain.js").includes("const route = routeId") &&
-  read("app/domain.js").includes("state.accessRoutes.find((r) => r.id === routeId && r.accountId === account.id)"));
+  read("app/domain.js").includes("const accountRoutes = state.accessRoutes.filter") &&
+  read("app/domain.js").includes("accountRoutes.find((r) => r.id === routeId)"));
 ok("项目成果先保存为草稿", appSource.includes('status: "draft"') && appSource.includes("state.sharedArtifacts.unshift"));
 ok("只有组长/负责人能正式提交", read("app/domain.js").includes("function submitProjectArtifact") && read("app/domain.js").includes("只有该小组的组长或负责人职位可以正式提交成果"));
 ok("项目共享区仅显示正式提交成果", read("app/domain.js").includes('a.status === "submitted"') && v2Source.includes("data-artifact-submit"));
