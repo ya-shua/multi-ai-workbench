@@ -141,9 +141,9 @@ async function initializeCredentialVault() {
     if (invoke) {
       for (const item of legacyCredentials) await invoke("set_api_credential", { accountId: item.accountId, secret: item.secret });
       for (const account of state.accounts) {
-        if (!legacyCredentials.some((item) => item.accountId === account.id)) {
-          account.credentialConfigured = await invoke("api_credential_status", { accountId: account.id });
-        } else account.credentialConfigured = true;
+        if (legacyCredentials.some((item) => item.accountId === account.id)) account.credentialConfigured = true;
+        else if (account.mode === "key") account.credentialConfigured = await invoke("api_credential_status", { accountId: account.id });
+        else account.credentialConfigured = false;
       }
     } else state.accounts.forEach((account) => { account.credentialConfigured = false; });
     credentialVaultReady = true;
