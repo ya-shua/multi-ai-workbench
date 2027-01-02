@@ -207,7 +207,6 @@ async fn api_http_post_for_account(
 
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![open_account_window, api_http_post_for_account, inspect_git_workspace, read_workspace_text_file, credential_store::set_api_credential, credential_store::delete_api_credential, credential_store::api_credential_status])
         .run(tauri::generate_context!())
         .expect("启动多AI智能工作台失败");
