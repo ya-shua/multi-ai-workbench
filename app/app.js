@@ -190,9 +190,11 @@ async function initializeCredentialVault() {
     if (invoke) {
       for (const item of legacyCredentials) await invoke("set_api_credential", { accountId: item.accountId, secret: item.secret, apiUrl: item.apiUrl });
       for (const account of state.accounts) {
-        if (legacyCredentials.some((item) => item.accountId === account.id)) account.credentialConfigured = true;
-        else if (account.mode === "key") account.credentialConfigured = await invoke("api_credential_status", { accountId: account.id, apiUrl: account.apiBase });
-        else account.credentialConfigured = false;
+        if (account.mode === "key" && account.apiBase) {
+          // Re-check the stored origin after migration; a legacy Key from an older host
+          // must not appear authorized for a newer endpoint.
+          account.credentialConfigured = await invoke("api_credential_status", { accountId: account.id, apiUrl: account.apiBase });
+        } else account.credentialConfigured = false;
       }
     } else state.accounts.forEach((account) => { account.credentialConfigured = false; });
     credentialVaultReady = true;
