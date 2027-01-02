@@ -1,6 +1,50 @@
 // 桌面端原生能力：每账号独立登录态的平台网页窗口（多账号多开互不干扰）。
 mod credential_store;
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use std::{collections::HashMap, sync::{Arc, Mutex}, time::{Duration, Instant}};
+
+#[derive(Default)]
+struct NativeRequestApprovals {
+    grants: Arc<Mutex<HashMap<(String, String), Instant>>>,
+}
+
+async fn ensure_native_request_approval(
+    app: tauri::AppHandle,
+    approvals: State<'_, NativeRequestApprovals>,
+    account_id: String,
+    origin: String,
+) -> Result<(), String> {
+    let grants = approvals.grants.clone();
+    let prompt = format!(
+        "应用即将使用该账号的最高权限 API Key 向模型服务发送请求。\\n\\n账号：{}\\n目标 API 主机：{}\\n\\n确认后，此账号对该主机的请求将在本次应用运行期间获得 5 分钟授权。请只在你信任该服务商和当前请求时确认。",
+        account_id, origin
+    );
+    let approved = tauri::async_runtime::spawn_blocking(move || -> Result<bool, String> {
+        // Serialize prompts. Concurrent requests wait for the first decision and reuse
+        // the same short-lived grant instead of spawning a stack of native dialogs.
+        let mut grants = grants.lock().map_err(|_| "原生请求授权状态不可用".to_string())?;
+        let now = Instant::now();
+        let key = (account_id, origin);
+        if grants.get(&key).is_some_and(|expires| *expires > now) {
+            return Ok(true);
+        }
+        grants.retain(|_, expires| *expires > now);
+        let confirmed = app.dialog()
+            .message(prompt)
+            .title("确认使用最高权限 API Key")
+            .buttons(MessageDialogButtons::OkCancelCustom("授权 5 分钟".into(), "拒绝".into()))
+            .blocking_show();
+        if confirmed {
+            grants.insert(key, Instant::now() + Duration::from_secs(300));
+        }
+        Ok(confirmed)
+    }).await.map_err(|_| "无法完成原生模型请求授权".to_string())??;
+    if !approved {
+        return Err("用户拒绝了本次 API Key 请求授权".into());
+    }
+    Ok(())
+}
 
 #[tauri::command]
 fn open_account_window(
@@ -159,6 +203,8 @@ fn validate_api_url(raw: &str) -> Result<reqwest::Url, String> {
 
 #[tauri::command]
 async fn api_http_post_for_account(
+    app: tauri::AppHandle,
+    approvals: State<'_, NativeRequestApprovals>,
     url: String,
     account_id: Option<String>,
     body: serde_json::Value,
@@ -167,7 +213,11 @@ async fn api_http_post_for_account(
     let parsed = validate_api_url(&url)?;
     // Secret is resolved only inside the native process and never crosses IPC back to WebView.
     let api_key = match account_id {
-        Some(id) => Some(credential_store::get_api_credential_for_request(&id, &url)?),
+        Some(id) => {
+            let origin = parsed.origin().ascii_serialization();
+            ensure_native_request_approval(app, approvals, id.clone(), origin).await?;
+            Some(credential_store::get_api_credential_for_request(&id, &url)?)
+        }
         None => None,
     };
     let timeout = std::time::Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(1_000, 300_000));
@@ -206,6 +256,10 @@ async fn api_http_post_for_account(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            app.manage(NativeRequestApprovals::default());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![open_account_window, api_http_post_for_account, inspect_git_workspace, read_workspace_text_file, credential_store::set_api_credential, credential_store::delete_api_credential, credential_store::api_credential_status])
         .run(tauri::generate_context!())
         .expect("启动多AI智能工作台失败");
