@@ -159,7 +159,9 @@ ok("项目任务记录可关联交付文件与 Git 提交",
   v2Source.includes("交付文件路径（每行一项）") &&
   v2Source.includes("Git commit SHA") &&
   v2Source.includes("updateProjectTaskRunEvidence(state, run.id, {") &&
-  v2Source.includes("不会把手动登记误报为自动核验"));
+  v2Source.includes('source: nativeGitLoaded ? "native-git" : "manual"') &&
+  v2Source.includes("手动记录已保存，尚未自动核验") &&
+  domainSource.includes('data.source === "native-git"'));
 const nativeSource = read("src-tauri/src/lib.rs");
 const tauriCapabilities = JSON.parse(read("src-tauri/capabilities/default.json"));
 const tauriCargo = read("src-tauri/Cargo.toml");
