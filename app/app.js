@@ -1222,7 +1222,7 @@ function renderPool() {
       if (nextMode === "key" && !invoke) { alert("浏览器预览模式禁止保存或使用 API Key，请使用桌面版。"); return; }
       const suppliedKey = apiKey.trim();
       const removeKey = suppliedKey === "-" || (nextMode === "local" && acc.mode === "key" && acc.credentialConfigured);
-      const replaceKey = !!suppliedKey && suppliedKey !== "-";
+      const replaceKey = nextMode === "key" && !!suppliedKey && suppliedKey !== "-";
       let keepExistingKey = false;
       if (nextMode === "key" && !replaceKey && !removeKey) {
         keepExistingKey = await invoke("api_credential_status", { accountId: acc.id, apiUrl: nextBase });
