@@ -17,7 +17,7 @@
 
 ## 2. L4 凭据不变量
 
-1. L4 凭据不得写入 localStorage、sessionStorage、IndexedDB、普通 JSON/配置文件、日志、崩溃报告或备份；API/代理 URL 也不得嵌入用户名、密码、查询参数或令牌。单个 API Key 限制为 2 KiB，以兼容 Windows Credential Manager 凭据 Blob 限制。
+1. L4 凭据不得写入 localStorage、sessionStorage、IndexedDB、普通 JSON/配置文件、日志、崩溃报告或备份；API/代理 URL 也不得嵌入用户名、密码、查询参数或令牌。单个 API Key 限制为 2 KiB，规范化 API Origin 限制为 300 字节，确保组合记录留在 Windows Credential Manager 通用凭据 Blob 容量内。
 2. 桌面端只允许通过 Rust 原生层访问系统凭据库（Windows Credential Manager、macOS Keychain、Linux Secret Service）；平台能力不可用时必须失败关闭，禁止明文降级。
 3. 前端只持有用户正在输入的短暂值；保存后清空输入控件和临时变量。状态接口只返回“已配置/未配置”，不得返回 Secret、长度、前后缀或可用于推断 Secret 的信息。
 4. 模型请求由原生层接收 accountId，在原生层读取对应凭据并构造 Authorization Header。不得再由前端把 Key 放入普通 HTTP 参数、请求体、错误或可观测日志。
