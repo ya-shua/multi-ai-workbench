@@ -1,7 +1,7 @@
 use zeroize::Zeroizing;
 
-//! L4 API credentials are stored only in the operating-system credential vault.
-//! Each secret is cryptographically associated with the exact API origin it may access.
+// L4 API credentials are stored only in the operating-system credential vault.
+// Each secret is cryptographically associated with the exact API origin it may access.
 
 const SERVICE: &str = "io.github.multi-ai-workbench.api-credential.v1";
 const MAX_ACCOUNT_ID_BYTES: usize = 128;
