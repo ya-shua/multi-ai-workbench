@@ -59,6 +59,14 @@ assert.throws(() => setProjectMemberModel(state, memberForA1.id, a1ModelId, "rou
   "用户明确指定的无效接入入口不得静默回退到默认入口");
 assert.equal(memberForA1.accessRouteId, originalRouteId,
   "无效入口校验失败不得改变成员原有绑定");
+const unenabledRoute = { id: "route-not-enabled-for-account", accountId: "a1", modelVersionIds: [a1ModelId] };
+state.accessRoutes.push(unenabledRoute);
+assert.throws(() => setProjectMemberModel(state, memberForA1.id, a1ModelId, unenabledRoute.id),
+  /当前接入入口没有关联这个模型/,
+  "即使路由记录存在，也必须属于账号已启用的接入入口");
+assert.equal(memberForA1.accessRouteId, originalRouteId,
+  "未启用入口不得覆盖成员原有绑定");
+state.accessRoutes.pop();
 const qwenModelId = state.modelVersions.find(m => m.modelId === "qwen3-max").id;
 assert.throws(() => setProjectMemberModel(state, memberForA1.id, qwenModelId),
   /尚未关联到成员账号/, "成员不能选择其他账号的模型");
