@@ -409,6 +409,12 @@ window.openAvatarPicker = openAvatarPicker;
 window.avatarHtml = avatarHtml;
 
 
+// 创建账号失败时清理迁移器自动建立的接入路由等关联，避免留下孤立记录。
+function discardNewAccount(accountId) {
+  if (window.WorkbenchDomain?.removeAccountBindings) window.WorkbenchDomain.removeAccountBindings(state, accountId);
+  else state.accounts = state.accounts.filter((item) => item.id !== accountId);
+}
+
 // 自动编号：平台-序号，序号递增，删除后不复用
 function addAccount(s, data, save = true) {
   const platform = data.platform || "自定义";
@@ -1398,7 +1404,12 @@ $("#pool-form").onsubmit = async (e) => {
     const info = window.WorkbenchAPI.WEB_PLATFORMS[data.platform];
     if (!info) { alert("这个平台没有网页账号入口，换智谱清言/豆包/讯飞星火/DeepSeek/Kimi/通义/腾讯元宝，或用 Key 模式。"); return; }
     data.loginUrl = info.loginUrl; data.signin = info.signin;
-    const acc = addAccount(state, data);
+    const acc = addAccount(state, data, false);
+    if (!saveState()) {
+      discardNewAccount(acc.id);
+      alert("账号资料保存失败，未完成添加；请检查本地存储空间后重试。");
+      return;
+    }
     e.target.reset(); applyPreset(); renderPool(); refreshAll();
     say("all", "", `网页账号 ${displayName(acc)} 已添加。${info.note}。正在打开平台窗口，请在窗口里登录（桌面版独立登录态，多账号互不干扰）。`, { sys: true });
     await openPlatformWindow(acc);
@@ -1410,14 +1421,14 @@ $("#pool-form").onsubmit = async (e) => {
   const credentialInvoke = window.__TAURI__?.core?.invoke;
   const acc = addAccount(state, { ...data, credentialConfigured: false }, false);
   if (data.mode === "key") {
-    if (!credentialInvoke) { state.accounts = state.accounts.filter((item) => item.id !== acc.id); alert("浏览器预览模式禁止保存或使用 API Key，请安装桌面版。"); return; }
+    if (!credentialInvoke) { discardNewAccount(acc.id); alert("浏览器预览模式禁止保存或使用 API Key，请安装桌面版。"); return; }
     try { await credentialInvoke("set_api_credential", { accountId: acc.id, secret: data.apiKey, apiUrl: data.apiBase }); acc.credentialConfigured = true; }
-    catch (error) { state.accounts = state.accounts.filter((item) => item.id !== acc.id); alert("系统安全凭据库写入失败，账号未创建：" + (typeof error === "string" ? error : error?.message || "未知错误")); return; }
+    catch (error) { discardNewAccount(acc.id); alert("系统安全凭据库写入失败，账号未创建：" + (typeof error === "string" ? error : error?.message || "未知错误")); return; }
   }
   delete data.apiKey;
   if (!saveState()) {
-    state.accounts = state.accounts.filter((item) => item.id !== acc.id);
-    if (credentialInvoke && data.mode === "key") { try { await credentialInvoke("delete_api_credential", { accountId: acc.id }); } catch {} }
+    discardNewAccount(acc.id);
+    if (credentialInvoke && data.mode === "key") { try { await credentialInvoke("delete_api_credential", { accountId: acc.id }); } catch (cleanupError) { console.error("清理未完成创建账号的系统凭据失败", cleanupError); } }
     alert("账号资料保存失败，未完成添加；已尝试清理对应系统凭据。"); return;
   }
   e.target.reset(); applyPreset(); renderPool(); refreshAll();
