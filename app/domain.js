@@ -292,10 +292,12 @@
     if (!account) throw new Error("成员绑定的账号不存在");
     const model = state.modelVersions.find((m) => m.id === modelVersionId);
     if (!model || !arr(account.modelVersionIds).includes(model.id)) throw new Error("这个模型尚未关联到成员账号");
+    const accountRoutes = state.accessRoutes.filter((r) =>
+      r.accountId === account.id && arr(account.accessRouteIds).includes(r.id));
     const route = routeId
-      ? state.accessRoutes.find((r) => r.id === routeId && r.accountId === account.id)
-      : state.accessRoutes.find((r) => r.id === member.accessRouteId && r.accountId === account.id) ||
-        state.accessRoutes.find((r) => r.id === account.primaryAccessRouteId && r.accountId === account.id);
+      ? accountRoutes.find((r) => r.id === routeId)
+      : accountRoutes.find((r) => r.id === member.accessRouteId) ||
+        accountRoutes.find((r) => r.id === account.primaryAccessRouteId);
     if (!route || !arr(route.modelVersionIds).includes(model.id)) throw new Error("当前接入入口没有关联这个模型");
     member.modelVersionId = model.id;
     member.accessRouteId = route.id;
