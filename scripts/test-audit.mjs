@@ -35,19 +35,172 @@ ok("workflow mac/linux单格式", wf.includes("bundles: dmg")&&wf.includes("bund
 ok("workflow Linux依赖", wf.includes("libwebkit2gtk-4.1-dev")&&wf.includes("libayatana-appindicator3-dev"));
 ok("workflow upload无文件报错", wf.includes("if-no-files-found: error"));
 ok("tauri 图标清单含 ico/icns", JSON.stringify(tauri.bundle.icon).includes("icon.ico")&&JSON.stringify(tauri.bundle.icon).includes("icon.icns"));
+ok("安全 CSP 禁止任意明文 HTTP", !tauri.app.security.csp.split("connect-src ")[1]?.split(";")[0].includes("http:") && tauri.app.security.csp.includes("https:") && tauri.app.security.csp.includes("ws://127.0.0.1:1420"));
+// 项目群聊入口与频道级持久化
+const appSource=read("app/app.js"), v2Source=read("app/v2.js");
+ok("项目群聊可从项目页打开", appSource.includes("window.openProjectChannel") && v2Source.includes("data-project-channel"));
+ok("项目聊天按频道独立持久化", appSource.includes("state.channelHistory[channel] = history[channel].slice(-100)") && appSource.includes("state.channelHistory?.[c.id]"));
+ok("项目群聊不混入旧组织树频道", appSource.includes('c.source === "project" && c.projectId && c.groupId'));
+
+// 项目级任务派发与成果提交隔离
+ok("项目频道任务走项目专属派发器", appSource.includes("runProjectChannelTask") && appSource.includes("activeProjectChannel"));
+ok("项目派活只读取当前项目工作区成员", appSource.includes("getProjectWorkspace(state, channel.projectId)") && appSource.includes("m.groupId === channel.groupId"));
+ok("同账号多职位按成员实例逐个派活", appSource.includes("x.member.id !== coordinator.member.id") && appSource.includes("entry.member.modelVersionId"));
+ok("项目成员模型调用使用成员接入入口", appSource.includes("accessRouteId: entry.member.accessRouteId") && appSource.includes("options.accessRouteId || acc.primaryAccessRouteId"));
+ok("项目页可按成员职位配置具体模型与接入入口",
+  v2Source.includes("modelSelect.dataset.projectMemberModel") &&
+  v2Source.includes("routeSelect.dataset.projectMemberRoute") &&
+  v2Source.includes("saveButton.dataset.projectMemberBindingSave") &&
+  v2Source.includes("enabledRoutesFor(account, model.id)") &&
+  v2Source.includes("setProjectMemberModel(") &&
+  v2Source.includes("该职位的模型和接入入口已保存"));
+ok("显式指定无效模型接入入口不得回退",
+  read("app/domain.js").includes("const route = routeId") &&
+  read("app/domain.js").includes("const accountRoutes = state.accessRoutes.filter") &&
+  read("app/domain.js").includes("accountRoutes.find((r) => r.id === routeId)"));
+ok("项目成果先保存为草稿", appSource.includes('status: "draft"') && appSource.includes("state.sharedArtifacts.unshift"));
+ok("只有组长/负责人能正式提交", read("app/domain.js").includes("function submitProjectArtifact") && read("app/domain.js").includes("只有该小组的组长或负责人职位可以正式提交成果"));
+ok("项目共享区仅显示正式提交成果", read("app/domain.js").includes('a.status === "submitted"') && v2Source.includes("data-artifact-submit"));
+ok("项目总群有独立频道入口", appSource.includes("project-overview") && v2Source.includes("打开项目总群"));
+ok("项目整合只读取正式提交成果", appSource.includes("runProjectIntegrationTask") && appSource.includes("const submitted = workspace.artifacts || []") && appSource.includes("只读取当前项目已正式提交"));
+ok("项目总群任务正确进入整合器", appSource.includes("(item.groupId || item.projectWide)") && appSource.includes("return activeProjectChannel.groupId") && appSource.includes(": runProjectIntegrationTask(task, activeProjectChannel)"));
+ok("项目整合报告独立保存", appSource.includes("state.projectReports.unshift") && appSource.includes("sourceArtifactIds"));
+ok("项目页展示已保存整合报告", v2Source.includes("state.projectReports || []") && v2Source.includes("项目整合报告"));
+
+// 项目资料库的访问范围、发布门槛与版本历史
+const domainSource=read("app/domain.js");
+ok("项目资料保存带项目/小组/访问范围/可信度元数据",
+  domainSource.includes("function saveProjectKnowledge") &&
+  domainSource.includes("projectId,") && domainSource.includes("confidence:") &&
+  domainSource.includes("verification:"));
+ok("项目资料查询严格过滤项目与小组",
+  domainSource.includes("function getProjectKnowledge") &&
+  domainSource.includes('item.access === "project"') &&
+  domainSource.includes('item.access === "group" && item.groupId === groupId'));
+ok("跨组共享需要组长正式发布",
+  domainSource.includes("function publishProjectKnowledge") &&
+  domainSource.includes("只有该小组的组长或负责人职位可以发布项目共享资料"));
+ok("项目资料修改和发布保留历史版本",
+  domainSource.includes("state.projectKnowledgeHistory.push") &&
+  domainSource.includes("version: (record.version || 0) + 1"));
+ok("项目资料历史恢复生成新版本并保留当前权限",
+  domainSource.includes("function restoreProjectKnowledgeVersion") &&
+  domainSource.includes("groupId: item.groupId || null, access: item.access") &&
+  domainSource.includes("return saveProjectKnowledge(state"));
+ok("项目资料页面提供历史版本恢复入口",
+  v2Source.includes("恢复此版本") &&
+  v2Source.includes("restoreProjectKnowledgeVersion") &&
+  v2Source.includes("当前访问范围和共享权限会保持不变"));
+
+ok("项目页面提供资料录入、分组查看和发布入口",
+  v2Source.includes("project-knowledge-form") &&
+  v2Source.includes("project-knowledge-view") &&
+  v2Source.includes("publishProjectKnowledge") &&
+  v2Source.includes("saveProjectKnowledge") &&
+  v2Source.includes("历史版本") &&
+  v2Source.includes("编辑并存新版本"));
+
+ok("小组 AI 调用只注入项目共享与本组资料",
+  appSource.includes("const groupKnowledge = window.WorkbenchDomain.getProjectKnowledge(state, channel.projectId, channel.groupId)") &&
+  appSource.includes("本组可访问资料（项目共享资料 + 本组内部资料；不含其他小组资料）"));
+ok("项目总群 AI 只注入项目级正式共享资料",
+  appSource.includes("const projectKnowledge = window.WorkbenchDomain.getProjectKnowledge(state, channel.projectId, null)") &&
+  appSource.includes("不得读取任何小组内部资料"));
+
+ok("跨项目资料共享必须显式授权并可撤销",
+  domainSource.includes("function shareProjectKnowledge") &&
+  domainSource.includes("function revokeProjectKnowledgeShare") &&
+  domainSource.includes("const groupScoped = item.access === \"group\"") &&
+  domainSource.includes("grant.targetProjectId === projectId && grant.status === \"active\"") &&
+  domainSource.includes('grant.status = "revoked"') &&
+  v2Source.includes("item.access === \"group\""));
+ok("跨项目共享 UI 提供授权和撤销入口",
+  v2Source.includes("授权共享到项目") &&
+  v2Source.includes("撤销授权") &&
+  v2Source.includes("shareProjectKnowledge") &&
+  v2Source.includes("revokeProjectKnowledgeShare"));
+ok("跨项目引用显示来源且不可直接编辑",
+  v2Source.includes("sharedFromProjectId") &&
+  v2Source.includes("if (!item.sharedFromProjectId)"));
+
+const taskHistoryUi = v2Source.slice(
+  v2Source.indexOf("const renderProjectTaskHistory"),
+  v2Source.indexOf("const knowledgePanel", v2Source.indexOf("const renderProjectTaskHistory"))
+);
+const knowledgeListUi = v2Source.slice(
+  v2Source.indexOf("const renderKnowledgeList"),
+  v2Source.indexOf("knowledgeView.onchange", v2Source.indexOf("const renderKnowledgeList"))
+);
+ok("跨项目授权控件只在资料卡片渲染，不污染任务历史",
+  !taskHistoryUi.includes("item.sharedFromProjectId") &&
+  !taskHistoryUi.includes("shareProjectKnowledge") &&
+  knowledgeListUi.includes("shareProjectKnowledge") &&
+  knowledgeListUi.includes("revokeProjectKnowledgeShare") &&
+  knowledgeListUi.includes("historyItems.length && !item.sharedFromProjectId"));
+
+ok("项目任务执行记录持久化并限制项目/小组范围",
+  domainSource.includes("function recordProjectTaskRun") &&
+  domainSource.includes("function getProjectTaskRuns") &&
+  domainSource.includes("run.projectId === projectId"));
+ok("小组任务成功、部分完成和失败均保留记录",
+  appSource.includes("recordProjectTaskRun(state") &&
+  appSource.includes('status: completed ? "completed" : partial ? "partial" : "failed"') &&
+  appSource.includes('status: "failed"'));
+ok("项目整合等待、失败和执行结果均保留记录",
+  appSource.includes('status: "waiting"') &&
+  appSource.includes('status: answer ? "integration" : "failed"'));
+ok("项目页面提供任务记录筛选和详情",
+  v2Source.includes("project-task-history-filter") &&
+  v2Source.includes("getProjectTaskRuns") &&
+  v2Source.includes("项目任务记录"));
+ok("项目任务记录可关联交付文件与 Git 提交",
+  domainSource.includes("function updateProjectTaskRunEvidence") &&
+  domainSource.includes("Git commit 必须是 7 至 40 位十六进制 SHA") &&
+  v2Source.includes("交付文件路径（每行一项）") &&
+  v2Source.includes("Git commit SHA") &&
+  v2Source.includes("updateProjectTaskRunEvidence(state, run.id, {") &&
+  v2Source.includes('source: nativeGitLoaded ? "native-git" : verifiedFiles.length ? "native-files" : "manual"') &&
+  v2Source.includes("手动记录已保存，尚未自动核验") &&
+  domainSource.includes('data.source === "native-git"') &&
+  domainSource.includes('data.source === "native-files"'));
+const nativeSource = read("src-tauri/src/lib.rs");
+const tauriCapabilities = JSON.parse(read("src-tauri/capabilities/default.json"));
+const tauriCargo = read("src-tauri/Cargo.toml");
+ok("桌面端提供原生 Git 状态读取命令",
+  nativeSource.includes("fn inspect_git_workspace") &&
+  nativeSource.includes('rev-parse", "--show-toplevel') &&
+  nativeSource.includes('status", "--short", "--branch') &&
+  nativeSource.includes('diff", "--name-only", "HEAD"'));
+ok("桌面端文件核验限制在选定 Git 工作区",
+  nativeSource.includes("fn read_workspace_text_file") &&
+  nativeSource.includes("path.starts_with(&root)") &&
+  nativeSource.includes("metadata.len() > 1_048_576") &&
+  nativeSource.includes("Component::ParentDir") &&
+  nativeSource.includes("workspace_file_paths_must_be_relative_and_stay_inside_root") &&
+  nativeSource.includes("reads_real_git_metadata_and_workspace_text_files"));
+ok("原生文件夹选择器已注册并授权",
+  tauriCargo.includes('tauri-plugin-dialog = "2"') &&
+  nativeSource.includes(".plugin(tauri_plugin_dialog::init())") &&
+  tauriCapabilities.permissions.includes("dialog:allow-open"));
+ok("项目任务页可读取本机 Git 并核验文件",
+  v2Source.includes("选择本机 Git 工作区并读取状态") &&
+  v2Source.includes('invoke("inspect_git_workspace"') &&
+  v2Source.includes('invoke("read_workspace_text_file"') &&
+  v2Source.includes("文件核验"));
+
 // 6 gitignore
 const gi=read(".gitignore");
 ok(".gitignore 排除预览/zip/env/key", gi.includes("预览.html")&&gi.includes("*.zip")&&gi.includes("*.env")&&gi.includes("*.key"));
 // 隐私扫描（文本文件）
 import { readdirSync } from "node:fs";
 const walk=d=>readdirSync(join(root,d),{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(join(d,e.name)):[join(d,e.name)]);
-const textFiles=["README.md","CHANGELOG.md","version.json","预览.html",...walk("app"),...walk("docs"),...walk("adapters"),...walk("scripts")].filter(f=>/\.(md|js|html|css|json|toml|yml)$/.test(f));
+const textFiles=["README.md","CHANGELOG.md","version.json",...walk("app"),...walk("docs"),...walk("adapters"),...walk("scripts")].filter(f=>/\.(md|js|html|css|json|toml|yml)$/.test(f));
 const all=textFiles.map(f=>read(f)).join("\n");
 ok("隐私 无手机号", !/(?<!\d)1[3-9]\d{9}(?!\d)/.test(all));
 ok("隐私 无QQ邮箱/学号样式", !/\d{6,}@qq\.com/.test(all) && !/242650\d{3}/.test(all));
 ok("隐私 无真实key/token", !/sk-[A-Za-z0-9]{20,}/.test(all) && !/ghp_[A-Za-z0-9]{20,}/.test(all));
 
-// 共享记忆库 v4 一期（纯逻辑直测）
+// 共享记忆库 v5（纯逻辑直测）
 {
   const { createRequire } = await import("node:module");
   const M = createRequire(import.meta.url)("../app/memory.js");
@@ -56,7 +209,14 @@ ok("隐私 无真实key/token", !/sk-[A-Za-z0-9]{20,}/.test(all) && !/ghp_[A-Za-
   ok("记忆 用户直说入库置信1.0", M.propose(db,{...base}).status==="入库" && db.entries[0].confidence===1.0);
   ok("记忆 同key同值重复", M.propose(db,{...base}).status==="重复");
   const c = M.propose(db,{...base, content:"记忆库一期优先"});
-  ok("记忆 冲突新版生效旧版降L2", c.status==="冲突新版生效" && db.entries.length===1 && db.entries[0].version===2 && db.archive[0].layer==="L2");
+  ok("记忆 同key异值先进入待审", c.status==="待审" && db.entries.length===1 && db.entries[0].content==="便携版优先" && !!c.comparison);
+  ok("记忆 冲突对比包含旧新内容", c.comparison.old.content==="便携版优先" && c.comparison.proposed.content==="记忆库一期优先");
+  ok("记忆 冲突批准后才替换并归档旧版", M.approve(db,c.entry.id).status==="人批入库" && db.entries.length===1 && db.entries[0].content==="记忆库一期优先" && db.entries[0].version===2 && db.archive[0].layer==="L2");
+  const c2 = M.propose(db,{...base, content:"第三版内容"});
+  M.propose(db,{...base, content:"第四版内容"});
+  ok("记忆 待审期间旧版本未被覆盖", db.entries[0].content==="记忆库一期优先");
+  ok("记忆 新冲突批准后生效", M.approve(db, db.pending.find(p=>p.content==="第四版内容").id).status==="人批入库" && db.entries[0].content==="第四版内容");
+  ok("记忆 过期冲突审批不得覆盖更新版本", M.approve(db,c2.entry.id).status==="冲突已变化，需驳回并重新提议" && db.entries[0].content==="第四版内容");
   ok("记忆 AI推断0.6进待审", M.propose(db,{...base,topic:"推断",source:"AI推断",content:"猜的"}).status==="待审");
   ok("记忆 偏好类人工批", M.propose(db,{...base,topic:"偏好",type:"偏好",tags:["偏好"],content:"简洁"}).status==="待审");
   ok("记忆 非法标签拦截", M.propose(db,{...base,topic:"x",tags:["乱写"]}).reasons.some(r=>r.includes("受控词表")));
@@ -78,7 +238,13 @@ ok("隐私 无真实key/token", !/sk-[A-Za-z0-9]{20,}/.test(all) && !/ghp_[A-Za-
   ok("记忆 压缩保留id来源", M.compress(db3,cid).source===srcBefore);
   M.beginClose(db3,"研发部");
   ok("记忆 L1没提不能收尾", !M.canClose(db3) && !M.submitL1Update(db3,{group:"研发部",conclusion:"a",blocker:"",next:"c"}).ok);
-  ok("记忆 L1三项提交可收尾", M.submitL1Update(db3,{group:"研发部",conclusion:"结论A",blocker:"卡点B",next:"下一步C"}).ok && M.canClose(db3));
+  const closeData = {group:"研发部",conclusion:"结论A",blocker:"卡点B",next:"下一步C"};
+  const firstClose = M.submitL1Update(db3,closeData);
+  if (!firstClose.ok) {
+    for (const p of [...db3.pending]) if (p.group === "研发部") M.approve(db3,p.id);
+  }
+  const finalClose = firstClose.ok ? firstClose : M.submitL1Update(db3,closeData);
+  ok("记忆 L1冲突先审批再收尾", finalClose.ok && M.canClose(db3));
   const pkt = M.handover(db3,{group:"研发部",goal:"目标G",acceptance:"四项全对",done:"已做",outputs:"docs/",forbidden:"禁区F"});
   ok("记忆 交接包含卡点下一步且先快照", pkt.text.includes("卡点B") && pkt.text.includes("下一步C") && db3.snapshots.length>=1);
   for(let i=0;i<7;i++) M.snapshot(db3);
@@ -147,6 +313,10 @@ if(JSDOM){
   const rows=[...d.querySelectorAll(".quota-row .quota-row-pct")].map(e=>parseInt(e.textContent));
   ok("用量列表为空状态", rows.length===0);
   ok("XSS 转义 esc", ev(`esc('<img src=x onerror=1>')`).includes("&lt;img"));
+  ok("未验证的 API 账号不能进入群聊", !ev("usable({disabled:false,mode:'key',apiBase:'https://api.example.test/v1',model:'test',apiKey:'test-key',lastTest:''})"));
+  ok("API 测试失败的账号不能进入群聊", !ev("usable({disabled:false,mode:'key',apiBase:'https://api.example.test/v1',model:'test',apiKey:'test-key',lastTest:'✗ HTTP 401'})"));
+  ok("真实连通测试通过后账号才可派活", ev("usable({disabled:false,mode:'key',apiBase:'https://api.example.test/v1',model:'test',apiKey:'test-key',lastTest:'✓ 已验证'})"));
+  ok("修改 API 配置会清除旧验证", all.includes('acc.lastTest = ""'));
   ok("网页平台含智谱清言签到", ev("!!window.WorkbenchAPI.WEB_PLATFORMS['智谱清言']"));
   ok("置顶函数可用", ev("typeof togglePin==='function' && typeof isPinned==='function'"));
   ok("私聊函数可用", ev("typeof openPrivateChat==='function'"));

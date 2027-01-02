@@ -1,5 +1,5 @@
 // 多AI智能工作台 v0.3.0 新增模块：定时/模板/天梯/教程/看板/账本/文件/记忆/插件/手机/通知等
-// 前端原型模拟；真实平台请求层与桌面打包见 docs/DESKTOP.md 与 adapters/ 骨架。
+// 桌面端功能状态以真实实现为准；未接入的模块明确禁用，不生成模拟业务数据。
 // 新手引导消除开关：给用户验收的预览版永远保留引导入口与标记（false=不消除，
 // 启动次数/完成引导/发出首个任务都不消除）；上传 Git 正式版时改 true，才启用消除条件。
 const GUIDE_DISMISS_ENABLED = false;
@@ -12,37 +12,18 @@ const todayStr = () => localDateStr(); // 本地时区日期（勿用 toISOStrin
 // ---------- 状态扩展与迁移 ----------
 function defaults() {
   return {
-    settings: { followProxy: true, proxyDetected: false, proxyAddr: "http://127.0.0.1:7890",
+    settings: { followProxy: false, proxyDetected: false, proxyAddr: "",
       privacy: false, lang: "zh", safety: "balanced", offline: false, lastExport: 0, launches: 0, quotaAlertThreshold: 20,
-      signinMethod: "browser", phoneReminderEnabled: true, phoneReminderTime: "08:30",
+      signinMethod: "browser", phoneReminderEnabled: false, phoneReminderTime: "08:30",
       updateSourceUrl: "https://raw.githubusercontent.com/ya-shua/multi-ai-workbench/main/version.json",
       autoCheckUpdate: true, lastUpdateCheck: 0, dismissedUpdateVersion: "" },
     guide: { done: false, step: 0, firstTask: false },
-    schedule: { signinEnabled: true, signinTime: "08:30", dispatchEnabled: false,
+    schedule: { signinEnabled: false, signinTime: "08:30", dispatchEnabled: false,
       dispatchTime: "09:00", dispatchText: "整理今天的热点选题，监工汇总汇报", log: [], signedDays: {},
       makeupEnabled: true, lastAutoSigninDate: "", lastAutoDispatchDate: "", lastReminderDate: "" },
-    tutorialDone: {}, favorites: ["做一个校园防钓鱼邮件宣传方案", "帮我把这周的实验记录整理成报告"],
-    board: [
-      { id: "b1", title: "演示任务：防钓鱼宣传方案", col: "doing", score: 0 },
-      { id: "b2", title: "整理号池额度，补签到", col: "todo", score: 0 },
-      { id: "b3", title: "评审文案终稿", col: "review", score: 4 },
-      { id: "b4", title: "搭建组织架构", col: "done", score: 5 },
-    ],
-    quotaLedger: [
-      { day: "周一", in: 120, out: 80 }, { day: "周二", in: 110, out: 95 },
-      { day: "周三", in: 130, out: 70 }, { day: "周四", in: 90, out: 105 },
-      { day: "周五", in: 140, out: 88 }, { day: "周六", in: 100, out: 60 },
-      { day: "今天", in: 0, out: 0 },
-    ],
-    ledgerLog: [], notifications: [
-      { id: "n1", text: "欢迎使用 v0.2.0 便携版（真 API 版）：免安装双击运行，更新下载新版 exe 覆盖旧文件，数据存本地不丢。", ts: Date.now(), read: false },
-    ],
-    files: [
-      { id: "f1", name: "防钓鱼宣传方案.md", ver: 3, from: "文案组", content: "# 防钓鱼宣传方案\n核心句：先核对发件地址，再点链接。", ts: Date.now() - 86400000 },
-      { id: "f2", name: "页面组件清单.txt", ver: 2, from: "前端组", content: "header / card / dialog / toast", ts: Date.now() - 43200000 },
-    ],
-    memory: {}, adapters: null, offlineQueue: [], appliedTemplate: null, customTemplates: [], phonePaired: false, quotaAlerted: {},
-    devices: { pcOnline: true, phoneOnline: true, lockOwner: null, lockAt: 0 },
+    tutorialDone: {}, favorites: [], board: [], quotaLedger: [], ledgerLog: [], notifications: [], files: [],
+    memory: {}, adapters: [], offlineQueue: [], appliedTemplate: null, customTemplates: [], phonePaired: false, quotaAlerted: {},
+    devices: { pcOnline: true, phoneOnline: false, lockOwner: null, lockAt: 0 },
     signinHistory: null, signinQueue: [],
   };
 }
@@ -50,26 +31,40 @@ const D = defaults();
 for (const k of Object.keys(D)) if (state[k] === undefined) state[k] = D[k];
 for (const k of Object.keys(D.settings)) if (state.settings[k] === undefined) state.settings[k] = D.settings[k];
 for (const k of Object.keys(D.schedule)) if (state.schedule[k] === undefined) state.schedule[k] = D.schedule[k];
+if (!Array.isArray(state.adapters)) state.adapters = [];
 state.devices ||= D.devices;
 for (const k of Object.keys(D.devices)) if (state.devices[k] === undefined) state.devices[k] = D.devices[k];
 state.signinQueue ||= [];
 if (!Array.isArray(state.customTemplates)) state.customTemplates = [];
 if (!Array.isArray(state.signinHistory)) {
-  // 演示用近 6 天签到历史（真实版由桌面/手机执行记录写入）
   state.signinHistory = [];
-  const demoNames = [["监工（DeepSeek-01）","DeepSeek"],["文案组长（豆包-01）","豆包"],["小前端（Kimi-01）","Kimi"],["样式通义（通义-01）","通义"]];
-  for (let d = 6; d >= 1; d--) demoNames.forEach(([name, platform], i) => {
-    const ts = Date.now() - d * 86400000 + i * 420000;
-    const fail = (d === 3 && i === 1) ? "验证码" : (d === 5 && i === 2) ? "接口失效" : "";
-    state.signinHistory.push({ ts, date: localDateStr(new Date(ts)), accountId: "", name, platform,
-      add: fail ? 0 : 8 + ((d + i * 3) % 12), status: fail ? "fail" : "ok", reason: fail,
-      method: i % 2 ? "request" : "browser", device: i % 2 ? "phone" : "pc" });
-  });
+} else {
+  // 清除旧版本生成的演示签到记录（accountId 为空）；只保留可追溯到真实账号的执行记录。
+  state.signinHistory = state.signinHistory.filter((item) => item && item.accountId);
 }
 for (const a of state.accounts) {
   a.mode ||= a.apiKey ? "key" : (a.platform.includes("Ollama") ? "local" : "account");
-  a.loginStatus ||= a.mode === "key" ? "Key已配置" : a.mode === "local" ? "本地就绪" : "已登录";
+  a.loginStatus = a.mode === "key" ? "Key已配置（需测试）" : a.mode === "local" ? "本地待测试" : "未验证登录";
   a.modelName ||= ""; a.risk ||= ""; a.avatarId ||= ""; a.avatarCustom ||= ""; delete a.health;
+}
+// 清除旧版本已知的演示内容。此前签到/额度到账完全由前端模拟，不能继续冒充真实历史。
+if (!state.realDataCleanupV1) {
+  state.signinHistory = [];
+  state.schedule.signedDays = {};
+  state.schedule.log = [];
+  state.schedule.lastAutoSigninDate = "";
+  state.schedule.signinEnabled = false;
+  state.settings.phoneReminderEnabled = false;
+  state.settings.followProxy = false;
+  state.settings.proxyDetected = false;
+  state.settings.proxyAddr = "";
+  state.phonePaired = false;
+  state.devices.phoneOnline = false;
+  state.quotaLedger = [];
+  state.board = (state.board || []).filter((item) => !["b1", "b2", "b3", "b4"].includes(item.id));
+  state.files = (state.files || []).filter((item) => !["f1", "f2"].includes(item.id));
+  state.notifications = (state.notifications || []).filter((item) => item.id !== "n1");
+  state.realDataCleanupV1 = true;
 }
 state.settings.launches = (state.settings.launches || 0) + 1;
 saveState();
@@ -99,7 +94,7 @@ const pageHead = (title, sub, actions = "") => `<header class="page-head">
   ${actions ? `<div class="page-actions">${actions}</div>` : ""}</header>`;
 const sectionTitle = (t, note = "") => `<div class="section-title"><h2>${t}</h2>${note ? `<span>${note}</span>` : ""}</div>`;
 
-const switchHtml = (id, on) => `<label class="switch"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><i></i></label>`;
+const switchHtml = (id, on, disabled = false) => `<label class="switch"><input type="checkbox" id="${id}" ${on ? "checked" : ""} ${disabled ? "disabled" : ""}><i></i></label>`;
 
 // ---------- 数据：模板 / 天梯 / 教程 / 适配器 ----------
 const TEMPLATES = [
@@ -111,9 +106,9 @@ const TEMPLATES = [
          ["评审组","通义","通义千问 Qwen3 Max","挑毛病把关","换平台评审，不护短"]],
     global: [["选题组","Grok","Grok 4.1","追实时热点","国外实时信息最快"],
              ["文案组","豆包","豆包 2.2 Pro","写中文口播文案","中文口播语感国内模型更地道"],
-             ["脚本组","DeepSeek","DeepSeek V4 深度思考版","脚本结构与逻辑","推理强且免费额度足"],
+             ["脚本组","DeepSeek","DeepSeek V4 深度思考版","脚本结构与逻辑","适合复杂逻辑与代码推理，具体表现以实测为准"],
              ["分镜组","GPT","GPT-5.2","分镜与画面","画面理解与生成强"],
-             ["资料组","Kimi","Kimi K2","长资料整合核事实","长文本国内直连不用代理"],
+             ["资料组","Kimi","Kimi K2","长资料整合核事实","适合长文本整理，连接情况以实际网络为准"],
              ["评审组","Claude","Claude Sonnet 4.5","评审把关","文案判断细，换平台不护短"]] },
   { id: "code", name: "代码编写", desc: "需求、开发、测试、评审一条龙。",
     cn: [["需求组","Kimi","Kimi K2","拆需求读文档","长文档一次读完"],
@@ -123,8 +118,8 @@ const TEMPLATES = [
          ["评审组","DeepSeek","DeepSeek V4 通用版","代码评审","换档位评审，省额度"]],
     global: [["需求组","Gemini","Gemini 3 Pro","拆需求","长上下文读整仓文档"],
              ["前端组","GPT","GPT-5.2","前端开发","前端与视觉理解强"],
-             ["后端组","DeepSeek","DeepSeek V4 深度思考版","接口与逻辑","代码推理强、免费额度足"],
-             ["测试组","智谱","智谱 GLM-4.6","边界与用例","国内直连，批量跑用例省代理"],
+             ["后端组","DeepSeek","DeepSeek V4 深度思考版","接口与逻辑","代码推理强、免费政策以平台当前页面为准"],
+             ["测试组","智谱","智谱 GLM-4.6","边界与用例","适合批量列测试用例，连接情况以实际网络为准"],
              ["评审组","Claude","Claude Sonnet 4.5","代码评审","评审细致，换平台不护短"]] },
   { id: "plugin", name: "插件创造", desc: "给工作台自己造平台适配器，自产自销。",
     cn: [["调研组","Kimi","Kimi K2","调研平台规则","长文档整理规则"],
@@ -133,7 +128,7 @@ const TEMPLATES = [
          ["文档组","豆包","豆包 2.2 Pro","写使用文档","中文说明口语化"]],
     global: [["调研组","Gemini","Gemini 3 Pro","调研国外平台","国外资料覆盖全"],
              ["设计组","Claude","Claude Sonnet 4.5","接口设计","设计判断细"],
-             ["开发组","DeepSeek","DeepSeek V4 深度思考版","写适配器代码","代码强、额度足"],
+             ["开发组","DeepSeek","DeepSeek V4 深度思考版","写适配器代码","适合代码推理，具体表现以实测为准"],
              ["文档组","豆包","豆包 2.2 Pro","写中文使用文档","中文文档国内模型更顺"]] },
   { id: "study", name: "学习研究", desc: "资料、讲解、出题，备考与自学。",
     cn: [["资料组","Kimi","Kimi K2","整理资料","长文本归纳"],
@@ -142,7 +137,7 @@ const TEMPLATES = [
          ["答疑组","豆包","豆包 2.2 Pro","口语化答疑","说话像真人，好懂"]],
     global: [["资料组","Gemini","Gemini 3 Pro","整理国外资料","长文本与多模态"],
              ["讲解组","Claude","Claude Sonnet 4.5","讲清概念","讲解细腻"],
-             ["出题组","DeepSeek","DeepSeek V4 通用版","出练习题","出题快、免费额度足"],
+             ["出题组","DeepSeek","DeepSeek V4 通用版","出练习题","出题格式灵活，具体表现以实测为准"],
              ["答疑组","豆包","豆包 2.2 Pro","中文口语化答疑","中文答疑更地道"]] },
   { id: "office", name: "日常办公", desc: "写作、表格、翻译，普通用户最常用。",
     cn: [["写作组","豆包","豆包 2.2 Pro","通知与文案","中文文案顺"],
@@ -151,364 +146,47 @@ const TEMPLATES = [
          ["翻译组","DeepSeek","DeepSeek V4 通用版","翻译校对","翻译均衡"]],
     global: [["写作组","Claude","Claude Sonnet 4.5","英文写作润色","英文文笔强"],
              ["中文组","豆包","豆包 2.2 Pro","中文通知文案","中文语感国内模型占优"],
-             ["记忆组","Today AI","Today AI 国内版 · 个人智能体","长期记忆与早晚简报","国内直连，记住偏好并主动提醒"],
+             ["记忆组","Today AI","Today AI 国内版 · 个人智能体","长期记忆与早晚简报","连接能力与功能以服务商实际提供为准"],
              ["表格组","GPT","GPT-5.2 mini","表格处理","快、省额度"],
-             ["翻译组","DeepSeek","DeepSeek V4 通用版","中英翻译校对","双语校对稳、直连"]] },
+             ["翻译组","DeepSeek","DeepSeek V4 通用版","中英翻译校对","适合双语校对，具体表现以实测为准"]] },
   { id: "blank", name: "空白模板", desc: "从零自己搭组织。", cn: [], global: [] },
 ];
 // 综合评分示例（公开榜单量级整理，非官方精确分数，待定期更新）
-const LADDER = [
-  // [完整型号, 平台, 档位, 区域, 综合评分示例, 擅长, 免费, 热门, 最新, 适合, 需代理, 版本差异]
-  ["DeepSeek V4 深度思考版","DeepSeek","V4 · 深度思考","cn",92,["推理","代码"],1,1,1,"脚本组/后端组",0,"V4 通用版的深度思考档：先想后答，推理与代码更强，速度慢一些，适合难题与脚本逻辑。"],
-  ["豆包 2.2 Pro","豆包","2.2 · Pro","cn",88,["文案","速度","制图"],1,1,1,"选题组/文案组",0,"2.2 的 Pro 档：比 2.1 文案与制图更强、响应更快，是豆包当前主力档。"],
-  ["Kimi K2","Kimi","K2 · 长文本","cn",87,["长文本","推理"],1,1,0,"资料组",0,"K2 代：长文本处理与资料整合强，适合喂长文档；日常短文案用豆包更快。"],
-  ["Today AI 国内版 · 个人智能体","Today AI","国内版 · 个人智能体","cn",85,["长文本","文案"],1,1,1,"记忆组/简报组",0,"国内个人智能体：卖点是可编辑长期记忆、早晚简报与云电脑持续执行；具体底层型号未公开，适合记偏好、盯进度、做日常管家，不替代深度推理主力。"],
-  ["DeepSeek V4 通用版","DeepSeek","V4 · 通用","cn",86,["文案","速度"],1,1,0,"文案组",0,"V4 标准档：速度快、通用均衡；复杂推理切深度思考版。"],
-  ["通义千问 Qwen3 Max","通义","Qwen3 · Max","cn",86,["代码","推理"],1,0,1,"前端组/评审组",0,"Qwen3 旗舰档 Max：代码与推理最强；Plus 档更快更省额度。"],
-  ["智谱 GLM-4.6","智谱","GLM-4.6","cn",84,["代码","推理"],1,0,0,"测试组",0,"GLM-4.6 代：代码与工具调用均衡，适合测试与评审备用。"],
-  ["豆包 2.1","豆包","2.1 · 标准","cn",83,["文案","速度"],1,0,0,"初稿",0,"上一代标准档：够用且省额度，适合初稿与批量短文案；主力建议 2.2 Pro。"],
-  ["通义千问 Qwen3 Plus","通义","Qwen3 · Plus","cn",82,["速度","文案"],1,0,0,"日常办公",0,"Qwen3 Plus 档：速度与额度更友好，日常任务够用；难题切 Max。"],
-  ["硅基流动 Qwen3 聚合版","硅基流动","聚合 · Qwen3","cn",82,["速度","代码"],1,0,0,"评审/备用",0,"聚合平台上的 Qwen3：一个 Key 调多模型，适合评审与备用顶替。"],
-  ["Ollama Qwen3 8B 本地版","Ollama","本地 · 8B","cn",68,["速度"],1,0,0,"离线兜底",0,"本地 8B 小模型：断网可用、不耗额度，能力弱于云端，只做兜底。"],
-  ["Claude Opus 4.5","Claude","Opus 4.5 · 旗舰","global",96,["推理","文案","代码"],0,1,1,"文案组/评审组",1,"Opus 4.5 旗舰档：推理与长文最强、额度最贵；日常用 Sonnet 4.5 更划算。"],
-  ["GPT-5.2","GPT","5.2 · 旗舰","global",95,["推理","代码","制图"],0,1,1,"研发/评审",1,"GPT-5.2 旗舰版：综合最强；轻量任务用 GPT-5.2 mini 省额度。"],
-  ["Gemini 3 Pro","Gemini","3 · Pro","global",93,["长文本","推理","制图"],0,1,0,"资料组",1,"Gemini 3 Pro 档：长文本与多模态强；Flash 档速度优先。"],
-  ["Grok 4.1","Grok","4.1 · 旗舰","global",91,["速度","推理"],1,1,1,"选题组",1,"Grok 4.1 旗舰版：实时热点与速度强；Fast 档更快但推理弱一些。"],
-  ["Claude Sonnet 4.5","Claude","Sonnet 4.5 · 主力","global",90,["文案","代码","速度"],1,1,0,"文案组",1,"Sonnet 4.5 主力档：文案代码均衡、速度快，日常首选；难题切 Opus 4.5。"],
-  ["Gemini 3 Flash","Gemini","3 · Flash","global",85,["速度","长文本"],1,0,1,"资料组/日常",1,"Gemini 3 Flash 档：快且省额度，适合批量整理；深度分析切 Pro。"],
-  ["GPT-5.2 mini","GPT","5.2 · mini","global",84,["速度","文案"],1,0,0,"日常办公",1,"GPT-5.2 轻量档 mini：速度快、额度省，适合日常短任务。"],
-  ["Grok 4.1 Fast","Grok","4.1 · Fast","global",83,["速度"],1,0,0,"选题组",1,"Grok 4.1 Fast 档：响应最快，适合追热点初筛；结论需旗舰版复核。"],
-  ["Claude Haiku 4.5","Claude","Haiku 4.5 · 轻量","global",80,["速度","文案"],1,0,0,"初稿/批量",1,"Haiku 4.5 轻量档：最快最省，适合批量初稿；质量要求高切 Sonnet。"],
-].map(([name,platform,tier,region,score,tags,free,hot,isNew,fit,proxy,diff]) =>
-  ({ name, platform, tier, region, score, tags, free: !!free, hot: !!hot, isNew: !!isNew, fit, proxy: !!proxy, diff }));
-const TUTORIALS = [
-  ["豆包","文案口语化、选题、制图","每日签到领额度（以平台活动为准）","手机号注册 → 登录 → 回工作台添加账号模式"],
-  ["DeepSeek","深度推理、代码、脚本逻辑","免费额度较慷慨","注册 → 登录 → 添加账号或填Key"],
-  ["Kimi","长文本、查资料","签到/活动领额度","注册 → 登录 → 添加账号"],
-  ["Today AI","长期记忆、早晚简报、云电脑持续执行","国内版免费额度（以平台活动为准）","注册国内版 → 登录 → 回工作台添加账号模式；先给最小权限，确认记忆范围再逐步授权"],
-  ["通义","代码、表格、评审","活动领额度","注册 → 登录 → 添加账号"],
-  ["智谱","代码、推理","新用户礼包额度","注册 → 登录 → 添加账号或填Key"],
-  ["硅基流动","聚合多模型、评审备用","注册送额度","注册 → 拿Key → Key模式添加"],
-  ["Ollama（本地）","离线兜底、隐私","本地运行不耗额度","装Ollama → 拉模型 → 本地模式添加"],
-];
-if (!state.adapters) state.adapters = ["豆包","DeepSeek","Kimi","通义","智谱","硅基流动","Today AI","Claude","GPT","Gemini","Grok"]
-  .map((p, i) => ({ id: "ad" + i, platform: p, version: "0.3.0", enabled: true, outdated: p === "Grok" }));
-if (!state.adapters.some((a) => a.platform === "Today AI"))
-  state.adapters.push({ id: "ad-today-ai", platform: "Today AI", version: "0.4.0", enabled: true, outdated: false });
+// 实时榜单数据源尚未接入；不再展示手工编造的分数、免费标签或排名。
+const LADDER = [];
 
 // ---------- 定时任务中心 ----------
 const SAFETY = { conservative: { label: "保守", gap: [8, 15], skip: 0.18 },
   balanced: { label: "均衡", gap: [3, 8], skip: 0.08 }, aggressive: { label: "激进", gap: [0.5, 2], skip: 0.02 } };
-function shuffled(arr) { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-let signing = false;
-let signinRun = null; // {device,method,total,done,current,gained,failures,paused,cancelled,startedAt,etaSec,switchedOut}
-const FAIL_INFO = {
-  "验证码": { tip: "平台要求人机验证，自动签到过不了。", action: "打开验证（模拟）" },
-  "掉线": { tip: "登录已过期，需要重新扫码登录。", action: "重新登录（模拟）" },
-  "风控": { tip: "触发风控标记，建议降频、少签几天。", action: "降频处理" },
-  "接口失效": { tip: "平台改版，适配器可能失效。", action: "检查适配器更新" },
-};
-function signinTargets(onlyIds) {
-  return shuffled(state.accounts.filter((a) => a.mode === "account" && (!a.disabled || (onlyIds && onlyIds.includes(a.id)))));
-}
-function deviceLabel(d) { return d === "phone" ? "手机端" : "电脑端"; }
-function methodLabel(m) { return m === "browser" ? "内置浏览器模拟点击" : "请求签到"; }
-function recordSignin(a, add, status, reason, method, device) {
-  state.signinHistory.unshift({ ts: Date.now(), date: todayStr(), accountId: a.id, name: displayName(a),
-    platform: a.platform, add, status, reason: reason || "", method, device });
-  state.signinHistory = state.signinHistory.slice(0, 300);
-}
-function quotaFly(add, name) {
-  const el = document.createElement("div"); el.className = "quota-fly";
-  el.textContent = `+${add}% 额度到账 · ${name}`;
-  document.body.appendChild(el); setTimeout(() => el.remove(), 2400);
+// 自动签到未接入真实平台适配器：只保留明确的禁用状态，不保留旧版模拟执行器。
+async function runSignin(manual, opts = {}) {
+  notify("自动签到暂不可用：当前版本没有经过验证的平台签到接口。请打开平台官网手动查看，本软件不会伪造签到成功或额度到账。", { silent: !!opts.silent });
+  return false;
 }
 function signinProgressHtml() {
-  const r = signinRun;
-  if (!r) {
-    const signed = state.schedule.signedDays[todayStr()];
-    return `<div class="signin-progress"><div class="sp-top"><b>${signed ? "今日已签到 ✓" : "今日未签到"}</b>
-      <span class="hint">${state.accounts.filter((a) => a.mode === "account" && !a.disabled).length} 个账号模式账号在签到队列</span></div></div>`;
-  }
-  const pct = r.total ? Math.round(r.done / r.total * 100) : 100;
-  return `<div class="signin-progress">
-    <div class="sp-top"><b>${r.cancelled ? "已取消" : !r.active ? "签到完成" : r.paused ? "已暂停" : r.silent ? "自动签到中（静默）" : "签到中"} · 已签 ${r.done}/${r.total}</b>
-    <span class="hint">${deviceLabel(r.device)} · ${methodLabel(r.method)}${r.current ? " · 当前 " + esc(r.current) : ""}${r.etaSec ? ` · 预计剩余约 ${r.etaSec} 秒（演示加速）` : ""}</span></div>
-    <div class="sp-bar"><div class="sp-fill" style="width:${pct}%"></div></div>
-    <div class="sp-top"><span class="hint">本轮已领 +${r.gained}%${r.failures.length ? ` · 失败 ${r.failures.length} 个` : ""}</span>
-    <span class="v2-row" style="margin:0">
-      ${r.active && !r.paused ? '<button data-signin-op="pause">暂停</button>' : ""}
-      ${r.active && r.paused ? '<button data-signin-op="resume" class="primary">继续</button>' : ""}
-      ${r.active ? '<button data-signin-op="cancel">取消</button>' : ""}
-      ${!r.active && r.failures.length ? '<button data-signin-op="retry" class="primary">失败重试</button>' : ""}
-    </span></div></div>`;
+  return '<div class="signin-progress"><b>自动签到未接入</b><p class="hint">当前没有真实签到执行器，不显示已签数量、成功率或预计到账。</p></div>';
 }
 function failuresHtml() {
-  const fails = (signinRun && signinRun.failures.length ? signinRun.failures
-    : state.signinHistory.filter((h) => h.status === "fail" && h.date === todayStr())
-      .map((h) => ({ accountId: h.accountId, name: h.name, reason: h.reason })));
-  if (!fails.length) return '<p class="hint">暂无签到失败。失败会按验证码 / 掉线 / 风控 / 接口失效分类，并给出处理入口。</p>';
-  return fails.map((f) => `<div class="fail-row"><div><b>${esc(f.name)}</b>
-    <span class="tag hot">${esc(f.reason)}</span><div class="hint">${esc((FAIL_INFO[f.reason] || {}).tip || "")}</div></div>
-    <button data-fail-fix="${esc(f.accountId)}" data-fail-reason="${esc(f.reason)}">${esc((FAIL_INFO[f.reason] || {}).action || "处理")}</button></div>`).join("");
+  return '<p class="hint">真实签到功能尚未开放；没有执行记录，不代表平台没有失败。</p>';
 }
 function weeklyReportHtml() {
-  const since = Date.now() - 7 * 86400000;
-  const rows = state.signinHistory.filter((h) => h.ts >= since);
-  const ok = rows.filter((h) => h.status === "ok"), fail = rows.filter((h) => h.status === "fail");
-  const gained = ok.reduce((t, h) => t + h.add, 0);
-  const rate = rows.length ? Math.round(ok.length / rows.length * 100) : 0;
-  const byReason = {};
-  fail.forEach((h) => byReason[h.reason] = (byReason[h.reason] || 0) + 1);
-  const days = [...Array(7)].map((_, i) => {
-    const d = new Date(Date.now() - (6 - i) * 86400000), key = localDateStr(d);
-    return { label: "日一二三四五六"[d.getDay()], add: rows.filter((h) => h.date === key).reduce((t, h) => t + h.add, 0) };
-  });
-  const max = Math.max(1, ...days.map((d) => d.add));
-  return `<div class="weekly-stats">
-      <div><b>+${gained}%</b><span>近7天领取</span></div>
-      <div><b>${ok.length}/${rows.length}</b><span>成功 / 尝试</span></div>
-      <div><b>${rate}%</b><span>成功率</span></div>
-      <div><b>${fail.length}</b><span>失败${Object.keys(byReason).length ? "（" + Object.entries(byReason).map(([k, v]) => k + v).join("、") + "）" : ""}</span></div>
-    </div>
-    <div class="chart" style="height:96px">${days.map((d) => `<div class="chart-col">
-      <span>+${d.add}</span><div class="chart-bar" style="height:${Math.max(4, d.add / max * 58)}px;width:55%"></div><span>周${d.label}</span></div>`).join("")}</div>`;
+  return '<div class="hint">暂无真实签到数据。接入平台适配器并完成真实签到后，这里才会显示周报。</div>';
 }
 function devicesHtml() {
-  const d = state.devices;
-  const lock = signinRun && signinRun.active ? signinRun.device : d.lockOwner;
-  return `<div class="device-row">
-    <div class="device-card ${d.pcOnline ? "on" : ""}"><b>🖥 电脑端</b><span>${d.pcOnline ? "在线" : "离线（关机/未开）"}</span>
-      <button data-device-toggle="pcOnline">${d.pcOnline ? "模拟关机" : "模拟开机"}</button></div>
-    <div class="device-card ${d.phoneOnline ? "on" : ""}"><b>📱 手机端</b><span>${d.phoneOnline ? "在线" : "离线"}</span>
-      <button data-device-toggle="phoneOnline">${d.phoneOnline ? "模拟离线" : "模拟上线"}</button></div>
-    <div class="device-card lock"><b>签到锁</b><span>${lock ? deviceLabel(lock) + " 正在执行，另一端自动跳过防重复" : "空闲，谁先触发谁签"}</span></div>
-  </div>`;
+  return '<div class="device-row"><div class="device-card"><b>电脑端</b><span>当前应用运行中</span></div><div class="device-card"><b>手机端</b><span>远程联动尚未接入</span></div><div class="device-card"><b>签到</b><span>未接入真实平台适配器</span></div></div>';
 }
-function bindSigninOps(root) {
-  if (!root) return;
-  root.querySelectorAll("[data-signin-op]").forEach((b) => b.onclick = () => {
-    if (!signinRun) return;
-    if (b.dataset.signinOp === "pause") signinRun.paused = true;
-    if (b.dataset.signinOp === "resume") signinRun.paused = false;
-    if (b.dataset.signinOp === "cancel") { signinRun.cancelled = true; signinRun.paused = false; }
-    if (b.dataset.signinOp === "retry") {
-      const ids = signinRun.failures.map((f) => f.accountId);
-      runSignin(true, { device: signinRun.device, onlyIds: ids });
-      return;
-    }
-    updateSigninUI();
-  });
-  root.querySelectorAll("[data-fail-fix]").forEach((b) => b.onclick = () => fixSigninFailure(b.dataset.failFix, b.dataset.failReason));
-  root.querySelectorAll("[data-device-toggle]").forEach((b) => b.onclick = () => {
-    const k = b.dataset.deviceToggle;
-    state.devices[k] = !state.devices[k]; saveState();
-    notify(`${k === "pcOnline" ? "电脑端" : "手机端"}已${state.devices[k] ? "上线" : "离线"}（模拟）。` +
-      (!state.devices.pcOnline && state.devices.phoneOnline ? "电脑关着，手机端照样一键签到、派活。" : ""));
-    refreshSigninViews();
-  });
-}
-function fixSigninFailure(accountId, reason) {
-  const a = byId(accountId);
-  if (a) {
-    if (reason === "掉线") a.loginStatus = "已登录";
-    if (reason === "风控") { a.risk = ""; } // 降频处理：不清号不禁用，否则失败重试进不了队列
-    if (reason === "验证码") a.captchaCleared = true;
-    if (reason === "接口失效") {
-      const ad = state.adapters.find((x) => x.platform === a.platform);
-      if (ad) ad.outdated = false;
-    }
-    saveState();
-  }
-  if (signinRun) signinRun.failures = signinRun.failures.filter((f) => !(f.accountId === accountId && f.reason === reason));
-  notify(reason === "风控" ? "已降频处理并清除风控标记，建议该号少签几天；可点失败重试。"
-    : `${reason}已处理（模拟），点「失败重试」再签一次。`);
-  refreshSigninViews(); refreshAll();
-}
+function bindSigninOps(root) { /* 当前没有可执行的签到操作 */ }
 function updateSigninUI() {
-  document.querySelectorAll(".signin-progress-slot").forEach((el) => { el.innerHTML = signinProgressHtml(); bindSigninOps(el); });
-  document.querySelectorAll(".signin-failures-slot").forEach((el) => { el.innerHTML = failuresHtml(); bindSigninOps(el); });
-  document.querySelectorAll(".devices-slot").forEach((el) => { el.innerHTML = devicesHtml(); bindSigninOps(el); });
-  const mini = $2("#signin-mini");
-  if (mini) {
-    const r = signinRun;
-    // 自动静默签到默认不显示小窗、不遮挡；手动签到显示，可点 ✕ 关闭（不取消签到）
-    mini.hidden = !(r && r.active && !r.silent && !r.miniClosed);
-    if (r && r.active && !mini.hidden) {
-      const pct = r.total ? Math.round(r.done / r.total * 100) : 0;
-      mini.innerHTML = `<button class="mini-close" title="关闭小窗（签到继续，进度去「定时」看）">✕</button>
-        <b>签到进度 ${r.done}/${r.total}</b><span>${r.paused ? "已暂停" : "当前 " + esc(r.current || "准备中")}</span>
-        <div class="sp-bar"><div class="sp-fill" style="width:${pct}%"></div></div><span class="hint">点开看详情</span>`;
-      mini.onclick = () => gotoView(r.device === "phone" ? "phone" : "schedule");
-      const closeBtn = mini.querySelector(".mini-close");
-      if (closeBtn) closeBtn.onclick = (e) => { e.stopPropagation(); r.miniClosed = true; updateSigninUI(); };
-    }
-  }
-  const shade = $2("#phone-shade-progress");
-  if (shade && signinRun) shade.innerHTML = signinProgressHtml(), bindSigninOps(shade);
+  document.querySelectorAll(".signin-progress-slot").forEach((el) => { el.innerHTML = signinProgressHtml(); });
+  document.querySelectorAll(".signin-failures-slot").forEach((el) => { el.innerHTML = failuresHtml(); });
+  document.querySelectorAll(".devices-slot").forEach((el) => { el.innerHTML = devicesHtml(); });
+  const mini = $2("#signin-mini"); if (mini) mini.hidden = true;
 }
 function refreshSigninViews() {
   if (!$2("#schedule-view").hidden) renderSchedule();
   if (!$2("#phone-view").hidden) renderPhoneApp();
   updateSigninUI();
 }
-async function browserStage(a, phase, extra) {
-  const stage = $2("#browser-stage");
-  if (!stage) { await wait(450); return; }
-  const btnText = phase === "open" ? "打开账号窗口…" : phase === "click" ? "点击「签到领额度」" :
-    phase === "done" ? extra : "关闭窗口，释放内存";
-  stage.innerHTML = `<div class="browser-win ${phase}">
-    <div class="browser-bar"><i></i><i></i><i></i><span>${esc(a.platform)} · ${esc(displayName(a))}（独立资料夹）</span></div>
-    <div class="browser-body"><div class="browser-avatar avatar-wrap">${avatarHtml(a)}</div>
-      <b>${esc(displayName(a))}</b><span class="hint">当前额度 ${a.quotaPercent}%</span>
-      <button class="browser-signin-btn ${phase === "click" ? "clicking" : ""}" tabindex="-1">${phase === "done" ? esc(extra) : "签到领额度"}</button>
-      <span class="hint">${btnText}</span></div></div>`;
-  await wait(phase === "click" ? 500 : 350);
-}
-async function runSignin(manual, opts = {}) {
-  const silent = opts.silent !== undefined ? !!opts.silent : !manual; // 定时自动签到默认静默
-  const device = opts.device || "pc";
-  const method = device === "phone" ? "request" : (opts.method || state.settings.signinMethod || "browser");
-  if (signing) {
-    notify(`签到锁被${deviceLabel(signinRun ? signinRun.device : "另一端")}占用，${deviceLabel(device)}本次自动跳过，防重复签到。`, { silent });
-    return;
-  }
-  if (device === "pc" && !state.devices.pcOnline) { notify("电脑端离线（关机），请用手机端一键签到。", { silent }); return; }
-  if (device === "phone" && !state.devices.phoneOnline) { notify("手机端离线，先让手机上线再签到。", { silent }); return; }
-  let targets = signinTargets(opts.onlyIds);
-  if (opts.onlyIds) targets = targets.filter((a) => opts.onlyIds.includes(a.id));
-  if (!targets.length) { notify("签到队列为空：先在号池用账号模式添加并登录账号。", { silent }); return; }
-  signing = true;
-  state.devices.lockOwner = device; state.devices.lockAt = Date.now(); saveState();
-  const sf = SAFETY[state.settings.safety] || SAFETY.balanced;
-  signinRun = { active: true, device, method, manual: !!manual, silent, miniClosed: false,
-    total: targets.length, done: 0, current: "",
-    gained: 0, failures: [], paused: false, cancelled: false, startedAt: Date.now(), etaSec: 0, switchedOut: false };
-  const log = (t) => { state.schedule.log.unshift(`[${new Date().toLocaleTimeString()}] ${t}`); saveState(); renderScheduleLog(); };
-  log(`${deviceLabel(device)}开始${manual ? "一键" : "定时"}签到（${methodLabel(method)}）：错峰乱序 ${targets.length} 个账号，安全档位「${sf.label}」（演示加速，间隔分钟压缩为秒）。另一端已锁定跳过。`);
-  updateSigninUI();
-  for (const a of targets) {
-    if (signinRun.cancelled) break;
-    while (signinRun.paused && !signinRun.cancelled) { signinRun.current = "暂停中"; updateSigninUI(); await wait(400); }
-    if (signinRun.cancelled) break;
-    signinRun.current = displayName(a);
-    signinRun.etaSec = Math.max(1, Math.round((targets.length - signinRun.done) * (method === "browser" ? 1.6 : 1)));
-    updateSigninUI();
-    const gap = sf.gap[0] + Math.random() * (sf.gap[1] - sf.gap[0]);
-    if (method === "browser") {
-      await browserStage(a, "open"); await browserStage(a, "click");
-    } else {
-      await wait(Math.min(gap * 220, 2200));
-    }
-    // 失败分类：掉线/风控确定触发；验证码/接口失效小概率，处理后重试可成功
-    let reason = "";
-    if (loggedOut(a)) reason = "掉线";
-    else if (a.risk) reason = "风控";
-    else if (!a.captchaCleared && Math.random() < 0.08) reason = "验证码";
-    else if (Math.random() < 0.04) reason = "接口失效";
-    if (!reason && Math.random() < sf.skip && !opts.onlyIds) {
-      log(`${displayName(a)} 本次跳过（模拟真人漏签），下次补签。`);
-      recordSignin(a, 0, "skip", "漏签跳过", method, device);
-      if (method === "browser") await browserStage(a, "done", "本次跳过");
-    } else if (reason) {
-      signinRun.failures.push({ accountId: a.id, name: displayName(a), reason });
-      recordSignin(a, 0, "fail", reason, method, device);
-      log(`${displayName(a)} 签到失败（${reason}）：${FAIL_INFO[reason].tip}`);
-      if (method === "browser") await browserStage(a, "done", "失败：" + reason);
-    } else {
-      const add = 5 + Math.floor(Math.random() * 16);
-      setQuotaPercent(a, a.quotaPercent + add); signinRun.gained += add;
-      a.loginStatus = "已登录"; a.risk = ""; a.captchaCleared = false;
-      state.ledgerLog.unshift(`${todayStr()} ${displayName(a)} 签到 +${add}% → ${a.quotaPercent}%`);
-      recordSignin(a, add, "ok", "", method, device);
-      log(`${displayName(a)} 签到成功 +${add}%，当前 ${a.quotaPercent}%。`);
-      if (!silent) quotaFly(add, displayName(a)); // 静默自动签到不飘字打扰
-      if (method === "browser") await browserStage(a, "done", `✓ +${add}% 到账`);
-      checkQuotaAlerts({ silent });
-    }
-    if (method === "browser") await browserStage(a, "close");
-    signinRun.done++; saveState(); if (!silent) refreshAll(); updateSigninUI(); // 静默时不刷全界面打扰操作，结束统一刷新
-  }
-  const wasCancelled = signinRun.cancelled;
-  const skippedCount = state.signinHistory.filter((h) => h.date === todayStr() && h.status === "skip" && h.ts >= signinRun.startedAt).length;
-  if (!wasCancelled && signinRun.done >= signinRun.total && !signinRun.failures.length && !skippedCount)
-    state.schedule.signedDays[todayStr()] = true; // 有失败/漏签不算今日签完，提醒与补签继续生效
-  const today = state.quotaLedger[state.quotaLedger.length - 1];
-  if (today) today.in += signinRun.gained;
-  signinRun.active = false; signinRun.current = ""; signinRun.etaSec = 0;
-  state.devices.lockOwner = null; saveState(); signing = false;
-  log(wasCancelled ? `签到已取消，已领 +${signinRun.gained}%，失败 ${signinRun.failures.length} 个。`
-    : `签到完成，本轮共领 +${signinRun.gained}%，失败 ${signinRun.failures.length} 个。`);
-  notify(wasCancelled ? `签到已取消 ${signinRun.done}/${signinRun.total}，共领 +${signinRun.gained}%。`
-    : `签到完成 ${signinRun.done}/${signinRun.total} ✓ 共领额度 +${signinRun.gained}%${signinRun.failures.length ? `，${signinRun.failures.length} 个失败` : ""}（详情见「定时」签到记录）`);
-  refreshSigninViews(); refreshAll();
-}
-
-
-// ---------- 真定时引擎（预览版页面开着即生效；桌面版托盘常驻真离线） ----------
-// 旧版只有开关和时间设置、没有到点检查，所以永远不会自动触发；这里每秒检查一次。
-function timeToday(hm) {
-  const [h, m] = String(hm || "08:30").split(":").map(Number);
-  const d = new Date(); d.setHours(h || 0, m || 0, 0, 0); return d;
-}
-function nextSigninAt() {
-  const s = state.schedule, now = new Date(), target = timeToday(s.signinTime);
-  if (s.signedDays[todayStr()]) { target.setDate(target.getDate() + 1); return target; }
-  if (now >= target && !s.makeupEnabled) { target.setDate(target.getDate() + 1); return target; }
-  return target; // 未到点=今天目标；已错过且开补签=过去时间，倒计时显示立即补签
-}
-function fmtCountdown(ms) {
-  const sec = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), ss = sec % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
-}
-function updateCountdown() {
-  const el = $2("#signin-countdown"); if (!el) return;
-  const s = state.schedule;
-  if (!s.signinEnabled) { el.textContent = "自动签到已关闭，打开开关后到点自动执行。"; return; }
-  if (signing) { el.textContent = "⏳ 正在自动签到中…"; return; }
-  const next = nextSigninAt(), diff = next - Date.now();
-  const when = `${next.getMonth() + 1}月${next.getDate()}日 ${s.signinTime}`;
-  el.innerHTML = diff <= 0
-    ? `⏰ 已错过今天 ${s.signinTime}，<b>立即补签</b>（双端都离线则上线后补）`
-    : `⏰ 下次自动签到：<b>${when}</b>，倒计时 <b>${fmtCountdown(diff)}</b>${s.signedDays[todayStr()] ? "（今天已签）" : ""}`;
-}
-function checkTimers() {
-  const s = state.schedule, now = new Date();
-  updateCountdown();
-  // 自动签到：到点（或错过补签）+ 今天未签 + 未自动触发过 + 有一端在线
-  if (s.signinEnabled && !signing && !s.signedDays[todayStr()] && s.lastAutoSigninDate !== todayStr()) {
-    const due = now >= timeToday(s.signinTime) && (s.makeupEnabled || now - timeToday(s.signinTime) < 120000);
-    const device = state.devices.pcOnline ? "pc" : state.devices.phoneOnline ? "phone" : null;
-    if (due && device && !checkTimers._autoBusy) {
-      checkTimers._autoBusy = true;
-      const late = now - timeToday(s.signinTime) >= 120000;
-      s.log.unshift(`[${now.toLocaleTimeString()}] 定时触发：${late ? "错过 " + s.signinTime + "，自动补签" : "到点 " + s.signinTime + " 自动签到"}（${deviceLabel(device)}执行）。`);
-      saveState(); renderScheduleLog();
-      // 静默触发：不弹窗、不跳界面；进度去「定时」看，完成只弹一个小提示
-      runSignin(false, { device, silent: true }).finally(() => {
-        checkTimers._autoBusy = false;
-        // 只有真正跑完（或用户取消）才记今日已自动触发；队列为空/离线失败不烧掉机会
-        if (signinRun && signinRun.done > 0) { s.lastAutoSigninDate = todayStr(); saveState(); }
-      });
-    }
-  }
-  // 定时派活
-  if (s.dispatchEnabled && s.lastAutoDispatchDate !== todayStr() && now >= timeToday(s.dispatchTime)) {
-    s.lastAutoDispatchDate = todayStr(); saveState();
-    notify("⏰ 定时派活触发，监工开始干活。");
-    submitTask(s.dispatchText);
-  }
-  // 手机签到提醒
-  const st = state.settings;
-  if (st.phoneReminderEnabled && s.lastReminderDate !== todayStr() && !s.signedDays[todayStr()]
-      && now >= timeToday(st.phoneReminderTime)) {
-    s.lastReminderDate = todayStr(); saveState();
-    notify(`⏰ 今天还没签到（提醒 ${st.phoneReminderTime}），点手机端一键签到。`);
-  }
-}
-setInterval(checkTimers, 1000);
-setTimeout(checkTimers, 1500); // 打开页面先查一次：错过且开补签立即补
 
 function renderScheduleLog() {
   const el = $2("#schedule-log"); if (el) el.textContent = state.schedule.log.slice(0, 60).join("\n") || "暂无执行记录。";
@@ -526,34 +204,34 @@ function calendarHtml() {
 }
 function renderSchedule() {
   const s = state.schedule;
-  const method = state.settings.signinMethod || "browser";
+  const method = "browser";
   $2("#schedule-view").innerHTML = `
-    ${pageHead("定时", "自动签到静默进行，全部完成只弹一个小提示；进度与记录都在本页。", `<button class="primary" id="btn-signin-now">一键签到</button>`)}
-    ${sectionTitle("自动签到", "错峰乱序 · 双端签到锁防重复")}
+    ${pageHead("定时", "定时派活可以使用；真实平台签到尚未接入，因此不会生成签到任务或虚假记录。", `<button class="primary" id="btn-signin-now" disabled>签到暂不可用</button>`)}
+    ${sectionTitle("自动签到", "暂未接入真实平台接口")}
     <div class="v2-grid">
       <div class="v2-card"><h3>每日自动签到</h3>
-        <div class="kv"><span>自动签到</span>${switchHtml("sw-signin", s.signinEnabled)}</div>
-        <div class="kv"><span>签到时间</span><input type="time" id="signin-time" class="v2-input" value="${s.signinTime}"></div>
-        <div class="kv"><span>错过自动补签</span>${switchHtml("sw-makeup", s.makeupEnabled)}</div>
-        <div class="countdown" id="signin-countdown">计算下次签到…</div>
+        <div class="kv"><span>自动签到</span>${switchHtml("sw-signin", false, true)}</div>
+        <div class="kv"><span>签到时间</span><input type="time" id="signin-time" class="v2-input" value="${s.signinTime}" disabled></div>
+        <div class="kv"><span>错过自动补签</span>${switchHtml("sw-makeup", false, true)}</div>
+        <div class="countdown" id="signin-countdown">真实签到适配器尚未接入，不会自动执行。</div>
         <div class="signin-progress-slot"></div>
-        <div class="v2-row"><button class="btn-text" id="btn-signin-test">设为 1 分钟后测试</button>
-        <button class="btn-text" id="btn-goto-phone">去手机端签到</button></div>
-        <p class="hint">预览版页面开着真定时；桌面版托盘常驻，电脑关机手机接管。</p></div>
+        <div class="v2-row"><button class="btn-text" id="btn-signin-test" disabled>签到测试暂不可用</button>
+        <button class="btn-text" id="btn-goto-phone">查看手机联动状态</button></div>
+        <p class="hint">自动签到、补签和托盘签到均未实现；不会模拟浏览器点击或增加额度。</p></div>
       <div class="v2-card"><h3>签到方式</h3>
-        <label class="method-card ${method === "browser" ? "sel" : ""}"><input type="radio" name="signin-method" value="browser" ${method === "browser" ? "checked" : ""}>
-          <span><b>内置浏览器模拟点击（推荐）</b><br><small>逐个打开账号窗口像真人点签到，风控风险低，慢一点。</small></span></label>
-        <label class="method-card ${method === "request" ? "sel" : ""}"><input type="radio" name="signin-method" value="request" ${method === "request" ? "checked" : ""}>
-          <span><b>请求签到</b><br><small>直接发请求，快、省资源，风控风险更高。</small></span></label>
+        <label class="method-card ${method === "browser" ? "sel" : ""}"><input type="radio" name="signin-method" value="browser" disabled ${method === "browser" ? "checked" : ""}>
+          <span><b>内置浏览器签到（未接入）</b><br><small>目前没有平台专用适配器。</small></span></label>
+        <label class="method-card ${method === "request" ? "sel" : ""}"><input type="radio" name="signin-method" value="request" disabled ${method === "request" ? "checked" : ""}>
+          <span><b>请求签到（未接入）</b><br><small>未实现，不会发送伪造请求。</small></span></label>
         <div class="kv"><span>安全档位</span><span>${SAFETY[state.settings.safety].label}（设置里调）</span></div>
-        <div id="browser-stage"><p class="hint">模拟点击时，这里逐个演示打开窗口 → 点击签到 → 关闭。</p></div></div>
+        <div id="browser-stage"><p class="hint">暂无真实签到执行器。</p></div></div>
       <div class="v2-card"><h3>双端在线与签到锁</h3><div class="devices-slot"></div>
-        <p class="hint">谁先触发谁签，另一端自动跳过；新登录账号自动加入签到队列。</p></div>
+        <p class="hint">手机配对与双端接管尚未实现。</p></div>
       <div class="v2-card"><h3>定时派活</h3>
         <div class="kv"><span>开关</span>${switchHtml("sw-dispatch", s.dispatchEnabled)}</div>
         <div class="kv"><span>时间</span><input type="time" id="dispatch-time" class="v2-input" value="${s.dispatchTime}"></div>
         <textarea class="v2-input" id="dispatch-text">${esc(s.dispatchText)}</textarea>
-        <div class="v2-row"><button id="btn-dispatch-now">立即派活演示</button></div></div>
+        <div class="v2-row"><button id="btn-dispatch-now">立即派活</button></div></div>
     </div>
     ${sectionTitle("记录", "失败处理 · 周报 · 日历 · 执行记录")}
     <div class="v2-grid">
@@ -565,20 +243,17 @@ function renderSchedule() {
   renderScheduleLog(); updateSigninUI();
   document.querySelectorAll("[name=signin-method]").forEach((r) => r.onchange = () => {
     state.settings.signinMethod = r.value; saveState();
-    notify(r.value === "browser" ? "签到方式：内置浏览器模拟点击（更安全）。" : "签到方式：请求签到（快，风控风险更高）。");
+    notify("真实平台签到尚未接入，当前不能切换签到方式。");
     renderSchedule();
   });
-  $2("#btn-signin-now").onclick = () => runSignin(true, { device: "pc" });
+  $2("#btn-signin-now").onclick = () => notify("真实平台签到尚未接入，当前不可执行。");
   $2("#btn-goto-phone").onclick = () => gotoView("phone");
-  $2("#sw-signin").onchange = (e) => { s.signinEnabled = e.target.checked; saveState(); updateCountdown(); notify("每日自动签到已" + (s.signinEnabled ? "开启，到点自动执行" : "关闭")); };
+  $2("#sw-signin").onchange = () => { s.signinEnabled = false; saveState(); notify("真实平台签到尚未接入，暂不能开启。"); };
   $2("#signin-time").onchange = (e) => { s.signinTime = e.target.value; if (s.lastAutoSigninDate === todayStr() && !s.signedDays[todayStr()]) s.lastAutoSigninDate = ""; saveState(); updateCountdown(); checkTimers(); };
   $2("#sw-makeup").onchange = (e) => { s.makeupEnabled = e.target.checked; saveState(); updateCountdown(); checkTimers(); };
   $2("#btn-signin-test").onclick = () => {
-    const t = new Date(Date.now() + 60000);
-    s.signinTime = `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
-    s.signinEnabled = true; s.signedDays[todayStr()] = false; s.lastAutoSigninDate = "";
-    saveState(); renderSchedule();
-    notify(`已设为 ${s.signinTime} 自动签到（约 1 分钟后），到点静默执行不弹窗，进度在本页看。`);
+    notify("真实平台签到尚未接入，测试不会执行。"); return;
+    return;
   };
   updateCountdown();
   $2("#sw-dispatch").onchange = (e) => { s.dispatchEnabled = e.target.checked;
@@ -593,85 +268,14 @@ function renderSchedule() {
 // ---------- 手机端：一键签到 / 进度 / 通知栏 / 提醒 / 派活 ----------
 let phoneSwitchedOut = false;
 function renderPhoneApp() {
-  const accs = state.accounts;
-  const avg = accs.length ? Math.round(accs.reduce((t, a) => t + a.quotaPercent, 0) / accs.length) : 0;
-  const usableCount = accs.filter(usable).length;
-  const queue = accs.filter((a) => a.mode === "account" && !a.disabled);
-  const s = state.settings;
   $2("#phone-view").innerHTML = `
-    ${pageHead("手机", "电脑关机也能签到派活；自动功能全是开关，不强行控制手机。")}
-    <div class="phone-layout">
-      <div class="phone-side">
-        <div class="v2-card"><h3>双端接管</h3><div class="devices-slot"></div></div>
-        <div class="v2-card"><h3>签到失败处理</h3><div class="signin-failures-slot"></div></div>
-      </div>
-      <div class="phone-frame phone-app">
-        <div class="phone-status"><span>${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-          <span>${state.devices.phoneOnline ? "📶 在线" : "✈ 离线"} · 🔋 86%</span></div>
-        ${phoneSwitchedOut ? `
-        <div class="phone-shade">
-          <p class="hint" style="color:#cbd5e1">已切出到桌面（模拟）· 签到在后台继续</p>
-          <div class="shade-notify"><b>多AI智能工作台</b><div id="phone-shade-progress"></div></div>
-          <button class="primary" id="phone-switch-in" style="width:100%">点通知切回 App</button>
-        </div>` : `
-        <div class="phone-head">多AI智能工作台 · 手机端</div>
-        <div class="phone-body phone-app-body">
-          <div class="phone-quota">
-            <div><b>${avg}%</b><span>平均额度</span></div>
-            <div><b>${usableCount}/${accs.length}</b><span>可用账号</span></div>
-            <div><b>${queue.length}</b><span>签到队列</span></div>
-          </div>
-          <button class="primary phone-signin-btn" id="phone-signin">一键签到领额度</button>
-          <div class="signin-progress-slot"></div>
-          <div class="v2-row" style="justify-content:center">
-            <button id="phone-switch-out">模拟切出看通知栏</button>
-            <button id="phone-pair2">${state.phonePaired ? "已配对 ✓" : "扫码配对电脑"}</button>
-          </div>
-          <div class="phone-card">
-            <div class="kv"><span>每日签到提醒</span>${switchHtml("phone-reminder", s.phoneReminderEnabled)}</div>
-            <div class="kv"><span>提醒时间</span><input type="time" id="phone-reminder-time" class="v2-input" value="${s.phoneReminderTime}"></div>
-            <p class="hint">到点弹通知「今天还没签到」，点通知进 App 一键搞定；已签则不打扰。</p>
-            <button id="phone-remind-test">模拟到点提醒</button>
-          </div>
-          <div class="phone-card">
-            <b>手机派活</b>
-            <div style="display:flex;gap:8px;margin-top:9px"><input id="phone-task" class="v2-input" style="flex:1" placeholder="给监工发任务…">
-            <button class="primary" id="phone-task-send">发送</button></div>
-            <p class="hint">电脑关着也能发，团队在云端干活，汇报推送到手机。</p>
-          </div>
-          <div class="phone-card"><b>最近签到</b>
-            <div class="log-list" style="max-height:150px">${state.signinHistory.slice(0, 8).map((h) =>
-              `${h.date} ${esc(h.name)} ${h.status === "ok" ? "+" + h.add + "% ✓" : h.status === "fail" ? "失败·" + esc(h.reason) : "跳过"}（${deviceLabel(h.device)}）`).join("\n") || "暂无记录"}</div>
-          </div>
-        </div>`}
-      </div>
+    ${pageHead("手机联动", "手机远程配对、手机派活和推送尚未接入。当前没有真实手机连接。")}
+    <div class="v2-card">
+      <h3>尚未开放</h3>
+      <p>本版本不生成配对二维码、不显示虚构在线状态，也不会模拟手机发送任务。</p>
+      <p class="hint">电脑端群聊和定时派活可正常使用；手机联动将在真实本地服务和配对验证完成后开放。</p>
     </div>`;
-  updateSigninUI();
-  const signinBtn = $2("#phone-signin");
-  if (signinBtn) signinBtn.onclick = () => runSignin(true, { device: "phone" });
-  const outBtn = $2("#phone-switch-out");
-  if (outBtn) outBtn.onclick = () => { phoneSwitchedOut = true; renderPhoneApp();
-    notify("已切出（模拟）：通知栏进度条继续更新，签完弹完成通知。"); };
-  const inBtn = $2("#phone-switch-in");
-  if (inBtn) inBtn.onclick = () => { phoneSwitchedOut = false; renderPhoneApp(); };
-  const pairBtn = $2("#phone-pair2");
-  if (pairBtn) pairBtn.onclick = () => { state.phonePaired = true; saveState(); notify("手机配对成功（模拟）。"); renderPhoneApp(); };
-  const rem = $2("#phone-reminder");
-  if (rem) rem.onchange = (e) => { s.phoneReminderEnabled = e.target.checked; saveState();
-    notify("每日签到提醒已" + (s.phoneReminderEnabled ? `开启（${s.phoneReminderTime}）` : "关闭")); };
-  const remTime = $2("#phone-reminder-time");
-  if (remTime) remTime.onchange = (e) => { s.phoneReminderTime = e.target.value; saveState(); };
-  const remTest = $2("#phone-remind-test");
-  if (remTest) remTest.onclick = () => notify(state.schedule.signedDays[todayStr()]
-    ? "提醒检查：今天已签到，不打扰 ✓" : `⏰ 今天还没签到（提醒 ${s.phoneReminderTime}），点手机端一键签到。`);
-  const send = $2("#phone-task-send");
-  if (send) send.onclick = () => {
-    const v = $2("#phone-task").value.trim(); if (!v) return;
-    notify("手机任务已发送，监工开始派活。");
-    gotoView("chat"); submitTask(v);
-  };
 }
-
 // ---------- 工作模板（官方国内外版 + 我的自定义模板） ----------
 // 自定义模板数据：{id,name,desc,type:"cn|global|mixed",custom:true,positions:[
 //   {path:"研发部/前端组",platform,model,job,why,leader,accountId?}]}
@@ -881,7 +485,7 @@ function tplCardHtml(t, custom) {
 function renderTemplates() {
   const ap = state.appliedTemplate;
   $2("#templates-view").innerHTML = `
-    ${pageHead("模板", "官方模板国内版全国内不用代理、国外版中外混搭；也可以新建自己的模板，或把当前组织一键存为模板。套用后每个位置可换账号。",
+    ${pageHead("模板", "内置参考配方分国内版与国外版；能否连接取决于服务商、账号和网络环境。也可以新建自己的模板，或把当前组织一键存为模板。套用后每个位置可换账号。",
       `<button id="btn-tpl-new" class="primary">＋ 新建模板</button><button id="btn-tpl-save-org">从当前组织存为模板</button><button id="btn-tpl-import">导入分享码</button>`)}
     ${sectionTitle("我的模板", "自定义组织结构与账号配方，可编辑、复制、导出分享")}
     ${state.customTemplates.length
@@ -896,10 +500,10 @@ function renderTemplates() {
     <div class="v2-grid">${TEMPLATES.map((t) => tplCardHtml(t, false)).join("")}</div>
     ${ap ? `${sectionTitle(`当前模板：${esc(ap.name)}（${TPL_TYPES[ap.type] || (ap.region === "cn" ? "国内版" : "国外版 · 中外混搭")}）`, "每个位置可换账号")}
     <div class="v2-card">${ap.positions.map((p, i) => `
-      <div class="kv"><span>${esc(p.path || p.group)} · ${esc(p.platform || "空缺")} ${esc(p.model || "")} · ${esc(p.job)}${p.leader ? " · 组长" : ""}${p.substitute ? "（顶替）" : ""}</span>
+      <div class="kv"><span>${esc(p.path || p.group)} · ${esc(p.platform || "空缺")} · 推荐型号 ${esc(p.model || "未指定")} · ${esc(p.job)}${p.leader ? " · 组长" : ""}${p.substitute ? "（顶替）" : ""}</span>
       <select class="v2-input" data-pos="${i}">
         <option value="">（空缺）</option>
-        ${state.accounts.map((a) => `<option value="${a.id}" ${a.id === p.accountId ? "selected" : ""}>${esc(displayName(a))} ${a.quotaPercent}%</option>`).join("")}
+        ${state.accounts.map((a) => `<option value="${a.id}" ${a.id === p.accountId ? "selected" : ""}>${esc(displayName(a))} · ${esc(a.model || "模型未配置")} · ${a.quotaPercent == null ? "用量未获取" : a.quotaPercent + "%（手动）"}</option>`).join("")}
       </select></div>`).join("") || "<p>空白模板，无位置。</p>"}
       <div class="v2-row"><button id="btn-tpl-export-cur">导出当前模板分享码</button></div></div>` : ""}`;
   const view = $2("#templates-view");
@@ -969,70 +573,855 @@ function renderTemplates() {
 // ---------- AI 天梯图 ----------
 let ladderRegion = "cn", ladderFilter = "all", ladderKw = "";
 function renderLadder() {
-  let list = LADDER.filter((m) => m.region === ladderRegion);
-  if (ladderFilter === "free") list = list.filter((m) => m.free);
-  if (ladderFilter === "paid") list = list.filter((m) => !m.free);
-  if (["推理","代码","文案","制图","长文本","速度"].includes(ladderFilter)) list = list.filter((m) => m.tags.includes(ladderFilter));
-  if (ladderKw) list = list.filter((m) => (m.name + m.platform + m.tags.join("")).toLowerCase().includes(ladderKw));
-  // 优先：热门/免费/最新/最热靠前，其次分数
-  list.sort((a, b) => ((b.hot + b.free + b.isNew) - (a.hot + a.free + a.isNew)) || b.score - a.score);
   $2("#ladder-view").innerHTML = `
-    ${pageHead("天梯", "每条标明具体型号与档位，平台与型号分开显示。综合评分示例（公开榜单量级，非官方分数）· 更新 2026-12-30。热门 / 免费 / 最新优先。")}
-    <div class="tabs">
-      <button data-lr="cn" class="${ladderRegion === "cn" ? "active" : ""}">国产榜</button>
-      <button data-lr="global" class="${ladderRegion === "global" ? "active" : ""}">全球榜</button>
-      <select id="ladder-filter" class="v2-input">
-        ${["all:全部","free:免费","paid:付费","推理:擅长推理","代码:擅长代码","文案:擅长文案","制图:擅长制图","长文本:擅长长文本","速度:速度快"]
-          .map((o) => { const [v, t] = o.split(":"); return `<option value="${v}" ${ladderFilter === v ? "selected" : ""}>${t}</option>`; }).join("")}
-      </select>
-      <input id="ladder-search" class="v2-input" placeholder="搜索模型 / 平台" value="${esc(ladderKw)}">
-    </div>
-    <div id="ladder-list">${list.map((m, i) => `
-      <div class="ladder-row" data-model="${esc(m.name)}"><div class="ladder-rank">${i + 1}</div><div>
-        <div class="ladder-top"><span class="ladder-name">${esc(m.name)}${m.hot ? '<span class="tag hot">热门</span>' : ""}${m.free ? '<span class="tag free">免费</span>' : '<span class="tag">付费</span>'}${m.isNew ? '<span class="tag new">最新</span>' : ""}</span>
-        <span class="ladder-score">${m.score}</span></div>
-        <div class="ladder-meta">平台 ${esc(m.platform)} · 档位 ${esc(m.tier)} · 擅长 ${m.tags.join(" / ")} · 适合 ${m.fit} · ${m.proxy ? "需代理" : "国内直连"}</div>
-        <div class="ladder-bar"><div class="ladder-fill" style="width:${m.score}%"></div></div>
-      </div></div>`).join("") || '<p class="hint">没有符合筛选的模型。</p>'}</div>
-    <div id="ladder-detail"></div>`;
-  $2("#ladder-view").querySelectorAll("[data-lr]").forEach((b) =>
-    b.onclick = () => { ladderRegion = b.dataset.lr; renderLadder(); });
-  $2("#ladder-filter").onchange = (e) => { ladderFilter = e.target.value; renderLadder(); };
-  $2("#ladder-search").oninput = (e) => { ladderKw = e.target.value.trim().toLowerCase(); renderLadder();
-    const inp = $2("#ladder-search"); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); };
-  $2("#ladder-view").querySelectorAll("[data-model]").forEach((row) => row.onclick = () => {
-    const m = LADDER.find((x) => x.name === row.dataset.model);
-    $2("#ladder-detail").innerHTML = `<div class="v2-card ladder-detail"><h3>${esc(m.name)}</h3>
-      <div class="kv"><span>平台 / 档位</span><span>${esc(m.platform)} · ${esc(m.tier)}</span></div>
-      <div class="kv"><span>综合评分示例</span><span>${m.score}（更新 2026-12-30，非官方分数）</span></div>
-      <div class="kv"><span>擅长 / 适合</span><span>${m.tags.join(" / ")} · ${m.fit}</span></div>
-      <div class="kv"><span>免费 / 网络</span><span>${m.free ? "有免费额度，签到可领" : "以付费为主"} · ${m.proxy ? "需自备代理" : "国内直连"}</span></div>
-      <p><b>版本差异：</b>${esc(m.diff)}</p>
-      <div class="v2-row"><button class="primary" id="ladder-add">把 ${esc(m.platform)} 加进号池</button></div></div>`;
-    $2("#ladder-add").onclick = () => { gotoView("quota"); renderPool(); $2("#pool-dialog").showModal(); };
-  });
+    ${pageHead("AI 天梯", "实时榜单和可核验评分源尚未接入。本页暂不展示排名、分数、免费标签或模型强弱结论。")}
+    <div class="v2-card">
+      <h3>暂不可用</h3>
+      <p>之前的静态示例评分不是实时测评，也没有完整可核验的数据来源，已从工作界面撤下。</p>
+      <p class="hint">后续接入后会标注数据来源、更新时间、测试方法和具体模型版本；在此之前，请以各平台官方模型说明和你自己的实测为准。</p>
+    </div>`;
 }
 
 // ---------- 新手教程 ----------
 function renderTutorial() {
   const doneCount = TUTORIALS.filter(([p]) => state.tutorialDone[p]).length;
   $2("#tutorial-view").innerHTML = `
-    ${pageHead("教程", `注册后签到领免费额度，几个号叠起来就够组团队。推荐先豆包 + DeepSeek，进阶加 Kimi、通义。已完成 ${doneCount}/${TUTORIALS.length}。`)}
+    ${pageHead("接入教程", `注册和 API 申请步骤参考。平台免费政策、额度和活动随时变化，不提供未经核实的免费额度数字。已完成 ${doneCount}/${TUTORIALS.length}。`)}
     <div class="v2-grid">${TUTORIALS.map(([p, good, quota, steps]) => `
-      <div class="v2-card"><h3>${p} ${state.tutorialDone[p] ? '<span class="tag free">已完成 ✓</span>' : ""}</h3>
-      <div class="kv"><span>擅长</span><span>${good}</span></div>
-      <div class="kv"><span>签到额度</span><span>${quota}</span></div>
-      <p class="hint">注册：${steps}</p>
-      <div class="v2-row">
-        <button data-reg="${p}">直达注册（占位链接）</button>
-        <button data-done="${p}">${state.tutorialDone[p] ? "取消打勾" : "我注册好了，打勾"}</button>
-      </div></div>`).join("")}</div>`;
-  $2("#tutorial-view").querySelectorAll("[data-reg]").forEach((b) => b.onclick = () =>
-    notify(`${b.dataset.reg} 注册直达链接为占位，桌面版填官方地址后一键直达。先按卡片步骤注册。`));
+      <div class="v2-card"><h3>${esc(p)} ${state.tutorialDone[p] ? '<span class="tag free">已完成 ✓</span>' : ""}</h3>
+      <div class="kv"><span>用途参考</span><span>${esc(good)}</span></div>
+      <p class="hint">注册 / API 申请：${esc(steps)}</p>
+      <p class="hint">免费额度与签到活动请以平台官网当前显示为准，本软件不承诺固定额度。</p>
+      <div class="v2-row"><button data-done="${esc(p)}">${state.tutorialDone[p] ? "取消打勾" : "我已完成注册，打勾"}</button></div></div>`).join("")}</div>`;
   $2("#tutorial-view").querySelectorAll("[data-done]").forEach((b) => b.onclick = () => {
     state.tutorialDone[b.dataset.done] = !state.tutorialDone[b.dataset.done];
     saveState(); renderTutorial();
   });
+}
+
+// ---------- 模型档案：能力标签只属于精确型号/版本 ----------
+function renderModelCatalog() {
+  state.modelVersions ||= [];
+  state.accessRoutes ||= [];
+  const accounts = state.accounts || [];
+  const models = state.modelVersions.slice().sort((a, b) =>
+    (a.vendor + a.modelId + a.version).localeCompare(b.vendor + b.modelId + b.version));
+  const body = $2("#more-body");
+  body.innerHTML = `
+    <div class="v2-card">
+      <h3>模型档案</h3>
+      <p class="hint">能力标签只绑定具体模型型号和版本，不绑定豆包、WorkBuddy、Zcode 等工作台。工作台没有公开底层型号时，请保留“未知”，不要猜测。</p>
+      <form id="model-create-form" class="v2-grid">
+        <label>模型开发者/厂商<input name="vendor" placeholder="如 DeepSeek；未知可留空"></label>
+        <label>精确模型 ID<input name="modelId" required placeholder="如 deepseek-chat / kimi-k2-..."></label>
+        <label>版本<input name="version" placeholder="如 V4.1；不清楚填 unknown"></label>
+        <label>显示名称<input name="displayName" placeholder="可与模型 ID 相同"></label>
+        <label>能力标签（逗号分隔）<input name="capabilities" placeholder="推理、代码、长文本、工具调用"></label>
+        <label>标签依据
+          <select name="source">
+            <option value="official">开发者官方资料</option>
+            <option value="benchmark">公开基准测试</option>
+            <option value="community">社区评价</option>
+            <option value="user">用户自定义</option>
+            <option value="unverified">待核实</option>
+          </select>
+        </label>
+        <label>依据链接<input name="evidenceUrl" type="url" placeholder="官方文档或公开测试链接"></label>
+        <label>依据说明<input name="evidenceNote" placeholder="简要说明标签依据"></label>
+        <div class="v2-row"><button class="primary" type="submit">添加模型档案</button></div>
+      </form>
+    </div>
+    <div class="v2-card">
+      <h3>把模型关联到账号</h3>
+      <p class="hint">一个账号可以关联多个模型；同一个模型也可以关联多个账号。账号是登录/额度身份，模型档案是能力标签归属。项目成员可绑定具体模型；实际调用会校验账号与接入入口关联，校验失败不会回退默认模型。</p>
+      <div class="v2-row">
+        <select id="model-bind-account">${accounts.map(a => `<option value="${esc(a.id)}">${esc(a.nickname || a.code || a.id)} · ${esc(a.platform || "未知入口")}</option>`).join("")}</select>
+        <select id="model-bind-version">${models.map(m => `<option value="${esc(m.id)}">${esc(m.vendor || "未知厂商")} / ${esc(m.modelId)} / ${esc(m.version || "unknown")}</option>`).join("")}</select>
+        <button id="model-bind-submit" ${!accounts.length || !models.length ? "disabled" : ""}>关联到账号</button>
+      </div>
+      ${!accounts.length ? '<p class="hint">还没有账号。先到“账号与用量”添加账号。</p>' : ""}
+      ${!models.length ? '<p class="hint">还没有模型档案。请先添加一个精确型号。</p>' : ""}
+    </div>
+    <div class="v2-card">
+      <h3>设置项目成员实际使用的模型</h3>
+      <p class="hint">这里选择的型号会用于该成员所在小组的任务调用。只显示已关联到该账号且接入入口已登记的型号；没有选择时才使用账号原来的默认模型。</p>
+      ${(state.projectMembers || []).map(member => {
+        const account = accounts.find(a => a.id === member.accountId);
+        const group = (state.groups || []).find(g => g.id === member.groupId);
+        const role = (state.roles || []).find(r => r.id === member.roleId);
+        if (!account) return "";
+        const linkedModels = models.filter(m =>
+          (account.modelVersionIds || []).includes(m.id) &&
+          (state.accessRoutes || []).some(r => r.accountId === account.id &&
+            (account.accessRouteIds || []).includes(r.id) && (r.modelVersionIds || []).includes(m.id)));
+        return `<div class="v2-row" style="margin:8px 0">
+          <span style="min-width:180px">${esc(group?.name || "小组")} · ${esc(account.nickname || account.code || account.id)} · ${esc(role?.name || "成员")}</span>
+          <select data-member-model="${esc(member.id)}">
+            <option value="">使用账号默认模型</option>
+            ${linkedModels.map(m => `<option value="${esc(m.id)}" ${member.modelVersionId === m.id ? "selected" : ""}>${esc(m.vendor || "未知")} / ${esc(m.modelId)} / ${esc(m.version || "unknown")}</option>`).join("")}
+          </select>
+          <button data-member-model-save="${esc(member.id)}" ${linkedModels.length ? "" : "disabled"}>保存成员模型</button>
+        </div>`;
+      }).join("") || '<p class="hint">目前还没有已迁移的项目成员。先在组织里添加账号成员。</p>'}
+    </div>
+    <div class="v2-grid">
+      ${models.map(m => {
+        const linked = accounts.filter(a => (a.modelVersionIds || []).includes(m.id));
+        const tags = (m.capabilities || []).join("、");
+        const evidence = (m.capabilityEvidence || []).map(e => e.url || e.note).filter(Boolean).join("；");
+        return `<div class="v2-card">
+          <h3>${esc(m.displayName || m.modelId)}</h3>
+          <div class="kv"><span>开发者</span><b>${esc(m.vendor || "未知")}</b></div>
+          <div class="kv"><span>精确型号</span><code>${esc(m.modelId)}</code></div>
+          <div class="kv"><span>版本</span><b>${esc(m.version || "unknown")}</b></div>
+          <div class="kv"><span>标签依据</span><span>${esc(m.capabilityStatus || "待补充")}</span></div>
+          <label>能力标签<input data-model-tags="${esc(m.id)}" value="${esc(tags)}" placeholder="推理、代码、长文本"></label>
+          <p class="hint">关联账号：${linked.length ? linked.map(a => esc(a.nickname || a.code || a.id)).join("、") : "暂无"} </p>
+          <p class="hint">${evidence ? "依据：" + esc(evidence) : "尚无能力依据，不能自动推荐为强项。"}</p>
+          <button data-model-save="${esc(m.id)}">保存标签</button>
+        </div>`;
+      }).join("") || '<div class="v2-card"><p>暂无模型档案。</p></div>'}
+    </div>`;
+  const form = body.querySelector("#model-create-form");
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(form).entries());
+    const modelId = String(data.modelId || "").trim();
+    if (!modelId) { notify("必须填写精确模型 ID。"); return; }
+    const capabilities = String(data.capabilities || "").split(/[，,]/).map(x => x.trim()).filter(Boolean);
+    const evidenceUrl = String(data.evidenceUrl || "").trim();
+    const evidenceNote = String(data.evidenceNote || "").trim();
+    const source = data.source || "unverified";
+    const hasEvidence = !!(evidenceUrl || evidenceNote);
+    const status = source === "user" ? "用户自定义" : source === "unverified" ? "待核实" : hasEvidence ? "有来源依据" : "待补充来源";
+    const model = window.WorkbenchDomain.ensureModelVersion(state, {
+      vendor: String(data.vendor || "").trim() || "unknown",
+      modelId,
+      version: String(data.version || "").trim() || "unknown",
+      displayName: String(data.displayName || "").trim() || modelId,
+      capabilities,
+      capabilityStatus: status,
+      source,
+      capabilityEvidence: hasEvidence ? [{
+        type: source, url: evidenceUrl, note: evidenceNote, addedAt: new Date().toISOString()
+      }] : []
+    });
+    if (model) {
+      model.capabilities = capabilities;
+      model.capabilityStatus = status;
+      model.source = source;
+      if (hasEvidence && !(model.capabilityEvidence || []).some(e =>
+        e.url === evidenceUrl && e.note === evidenceNote && e.type === source)) {
+        model.capabilityEvidence = [...(model.capabilityEvidence || []), {
+          type: source, url: evidenceUrl, note: evidenceNote, addedAt: new Date().toISOString()
+        }];
+      }
+    }
+    saveState(); renderModelCatalog(); notify("模型档案已保存；能力标签绑定在这个型号/版本上。");
+  };
+  body.querySelectorAll("[data-member-model-save]").forEach(button => button.onclick = () => {
+    const memberId = button.dataset.memberModelSave;
+    const select = body.querySelector(`[data-member-model="${memberId}"]`);
+    if (!select) return;
+    try {
+      const member = (state.projectMembers || []).find(m => m.id === memberId);
+      if (!member) throw new Error("项目成员不存在");
+      if (!select.value) {
+        member.modelVersionId = null;
+        saveState(); renderModelCatalog(); notify("已恢复使用账号默认模型。");
+        return;
+      }
+      window.WorkbenchDomain.setProjectMemberModel(state, memberId, select.value);
+      saveState(); renderModelCatalog(); notify("项目成员模型已保存，后续派活将调用这个具体型号。");
+    } catch (error) { notify("保存失败：" + error.message); }
+  });
+  body.querySelectorAll("[data-model-save]").forEach(button => button.onclick = () => {
+    const model = state.modelVersions.find(m => m.id === button.dataset.modelSave);
+    const input = body.querySelector(`[data-model-tags="${button.dataset.modelSave}"]`);
+    if (!model || !input) return;
+    model.capabilities = input.value.split(/[，,]/).map(x => x.trim()).filter(Boolean);
+    model.capabilityStatus = "用户自定义";
+    model.source = "user";
+    saveState(); renderModelCatalog(); notify("能力标签已保存到具体模型档案。");
+  });
+  const bind = body.querySelector("#model-bind-submit");
+  if (bind) bind.onclick = () => {
+    const accountId = body.querySelector("#model-bind-account").value;
+    const modelId = body.querySelector("#model-bind-version").value;
+    if (!accountId || !modelId) return;
+    const model = state.modelVersions.find(m => m.id === modelId);
+    if (!model) return;
+    try {
+      window.WorkbenchDomain.linkModelToAccount(state, accountId, model);
+      saveState(); renderModelCatalog(); notify("模型已关联到账号；账号入口与模型能力档案仍保持分离。");
+    } catch (error) { notify("关联失败：" + error.message); }
+  };
+}
+
+
+function renderProjects() {
+  const body = $2("#more-body");
+  const projects = state.projects || [];
+  const selectedId = state.activeProjectId && projects.some(p => p.id === state.activeProjectId)
+    ? state.activeProjectId : projects[0]?.id;
+  if (selectedId) state.activeProjectId = selectedId;
+  const project = projects.find(p => p.id === selectedId);
+  const workspace = project && window.WorkbenchDomain?.getProjectWorkspace
+    ? window.WorkbenchDomain.getProjectWorkspace(state, selectedId) : null;
+  const groups = workspace?.groups || [];
+  const roles = workspace?.roles || [];
+  body.innerHTML = `
+    <div class="v2-card">
+      <h3>新建项目</h3>
+      <form id="project-create-form" class="v2-row">
+        <input class="v2-input" name="name" required placeholder="项目名称，例如：产品研发" style="flex:1">
+        <button class="primary" type="submit">创建项目</button>
+      </form>
+    </div>
+    <div class="v2-card">
+      <h3>项目工作区</h3>
+      <div class="v2-row">
+        <select id="project-select" class="v2-input" style="flex:1">
+          ${projects.map(p => `<option value="${esc(p.id)}" ${p.id === selectedId ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+        </select>
+        <span class="hint">${projects.length} 个项目</span>
+      </div>
+      ${project ? `<p class="hint">当前：${esc(project.name)}。以下小组、职位、成员和群聊入口均按项目 ID 归属。</p>` : '<p class="hint">先创建一个项目。</p>'}
+    </div>
+    ${project ? `
+      <div class="v2-card">
+        <h3>新增小组</h3>
+        <form id="project-group-form" class="v2-row">
+          <input class="v2-input" name="name" required placeholder="小组名称" style="flex:1">
+          <select class="v2-input" name="parentId"><option value="">顶层小组</option>${groups.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}</select>
+          <button type="submit">添加小组</button>
+        </form>
+        <div class="v2-grid">${groups.map(g => { const channel = (state.channels || []).find(ch => ch.projectId === selectedId && ch.groupId === g.id && ch.source === "project"); return `<div class="v2-row"><span>${esc(g.name)}</span><button type="button" data-project-channel="${esc(channel?.id || "")}" ${channel ? "" : "disabled"}>打开群聊</button></div>`; }).join("") || '<p class="hint">还没有小组。</p>'}</div>
+      </div>
+      <div class="v2-card">
+        <h3>新增职位</h3>
+        <form id="project-role-form" class="v2-row">
+          <input class="v2-input" name="name" required placeholder="职位名称，例如：研究员、审核员" style="flex:1">
+          <input class="v2-input" name="description" placeholder="职责说明" style="flex:1">
+          <button type="submit">添加职位</button>
+        </form>
+        <p class="hint">${roles.length ? roles.map(r => esc(r.name)).join(" · ") : "还没有职位。"}</p>
+      </div>
+      <div class="v2-card">
+        <h3>分配成员</h3>
+        <form id="project-member-form" class="v2-grid">
+          <label>小组<select name="groupId" required>${groups.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}</select></label>
+          <label>AI 账号<select name="accountId" required>${(state.accounts || []).map(a => `<option value="${esc(a.id)}">${esc(a.nickname || a.code || a.id)} · ${esc(a.platform || "")}</option>`).join("")}</select></label>
+          <label>职位<select name="roleId" required>${roles.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("")}</select></label>
+          <button class="primary" type="submit" ${!groups.length || !roles.length || !(state.accounts || []).length ? "disabled" : ""}>加入项目</button>
+        </form>
+        <p class="hint">同一账号可在同一小组担任多个职位；每个职位都是独立成员实例，可分别配置模型。派活遇到身份不明确时会停止，不会擅自选一个。需要正式提交成果时，请为小组添加“组长”或“负责人”职位成员。</p>
+        <div class="v2-grid">${(workspace?.members || []).map(m => {
+          const account = (state.accounts || []).find(a => a.id === m.accountId);
+          const group = groups.find(g => g.id === m.groupId);
+          const role = roles.find(r => r.id === m.roleId);
+          return `<div class="v2-row"><span>${esc(group?.name || "小组")} · ${esc(account?.nickname || m.accountId)} · ${esc(role?.name || "职位")}</span></div>`;
+        }).join("") || '<p class="hint">尚未分配成员。</p>'}</div>
+      </div>
+    ` : ""}
+  `;
+  if (workspace) {
+    const overviewChannel = (workspace.channels || []).find(channel => channel.source === "project-overview" && !channel.groupId);
+    const selectorRow = body.querySelector("#project-select")?.parentElement;
+    if (overviewChannel && selectorRow) {
+      const overviewButton = document.createElement("button");
+      overviewButton.type = "button"; overviewButton.textContent = "打开项目总群";
+      overviewButton.onclick = () => {
+        document.querySelector('.rail-btn[data-view="chat"]')?.click();
+        if (!window.openProjectChannel?.(overviewChannel.id)) notify("项目总群暂时无法打开，请刷新后重试。");
+      };
+      selectorRow.appendChild(overviewButton);
+    }
+
+    // 在项目上下文中按“成员职位实例”配置模型与接入入口，避免同账号多职位互相覆盖。
+    const memberModelPanel = document.createElement("div");
+    memberModelPanel.className = "v2-card";
+    memberModelPanel.innerHTML = "<h3>项目成员模型与接入入口</h3><p class=\"hint\">每个职位单独设置实际调用的模型和接入入口。同一账号担任多个职位时，配置互不覆盖。这里只显示已关联到该账号、且已启用入口也关联了该型号的选项。</p>";
+    const activeProjectMembers = (workspace.members || []).filter(member => member.status !== "disabled");
+    const enabledRoutesFor = (account, modelId) => (state.accessRoutes || []).filter(route =>
+      route.accountId === account.id &&
+      (account.accessRouteIds || []).includes(route.id) &&
+      (route.modelVersionIds || []).includes(modelId));
+    if (!activeProjectMembers.length) {
+      const empty = document.createElement("p"); empty.className = "hint";
+      empty.textContent = "当前项目还没有启用的成员职位。先在上方分配 AI 账号和职位。";
+      memberModelPanel.appendChild(empty);
+    }
+    activeProjectMembers.forEach(member => {
+      const account = (state.accounts || []).find(item => item.id === member.accountId);
+      if (!account) return;
+      const group = groups.find(item => item.id === member.groupId);
+      const role = roles.find(item => item.id === member.roleId);
+      const modelChoices = (state.modelVersions || []).filter(model =>
+        (account.modelVersionIds || []).includes(model.id) && enabledRoutesFor(account, model.id).length);
+      const row = document.createElement("div");
+      row.className = "v2-row";
+      row.style.margin = "10px 0";
+      row.style.flexWrap = "wrap";
+      const identity = document.createElement("span");
+      identity.style.minWidth = "220px";
+      identity.textContent = (group?.name || "小组") + " · " +
+        (account.nickname || account.code || account.id) + " · " + (role?.name || "成员");
+      const modelSelect = document.createElement("select");
+      modelSelect.dataset.projectMemberModel = member.id;
+      const defaultModel = document.createElement("option");
+      defaultModel.value = "";
+      defaultModel.textContent = "使用账号默认模型";
+      modelSelect.appendChild(defaultModel);
+      modelChoices.forEach(model => {
+        const option = document.createElement("option");
+        option.value = model.id;
+        option.textContent = [model.vendor || "未知厂商", model.modelId, model.version || "unknown"].join(" / ");
+        modelSelect.appendChild(option);
+      });
+      modelSelect.value = modelChoices.some(model => model.id === member.modelVersionId)
+        ? member.modelVersionId : "";
+      const routeSelect = document.createElement("select");
+      routeSelect.dataset.projectMemberRoute = member.id;
+      const fillMemberRoutes = () => {
+        routeSelect.replaceChildren();
+        const modelId = modelSelect.value;
+        if (!modelId) {
+          const option = document.createElement("option");
+          option.value = ""; option.textContent = "使用账号默认接入入口";
+          routeSelect.appendChild(option);
+          routeSelect.disabled = true;
+          return;
+        }
+        const routes = enabledRoutesFor(account, modelId);
+        if (!routes.length) {
+          const option = document.createElement("option");
+          option.value = ""; option.textContent = "没有已启用且关联此模型的入口";
+          routeSelect.appendChild(option);
+          routeSelect.disabled = true;
+          return;
+        }
+        routes.forEach(route => {
+          const option = document.createElement("option");
+          option.value = route.id;
+          option.textContent = [route.providerId || account.platform || "接入入口", route.endpoint || route.kind || "未注明地址"].join(" · ");
+          routeSelect.appendChild(option);
+        });
+        routeSelect.disabled = false;
+        const preferred = routes.some(route => route.id === member.accessRouteId)
+          ? member.accessRouteId
+          : routes.some(route => route.id === account.primaryAccessRouteId)
+            ? account.primaryAccessRouteId : routes[0].id;
+        routeSelect.value = preferred;
+      };
+      fillMemberRoutes();
+      modelSelect.onchange = fillMemberRoutes;
+      const saveButton = document.createElement("button");
+      saveButton.type = "button";
+      saveButton.dataset.projectMemberBindingSave = member.id;
+      saveButton.textContent = "保存此职位配置";
+      saveButton.onclick = () => {
+        try {
+          const currentMember = (state.projectMembers || []).find(item =>
+            item.id === member.id && item.projectId === selectedId);
+          if (!currentMember) throw new Error("项目成员不存在或已移出当前项目");
+          if (modelSelect.value) {
+            if (!routeSelect.value) throw new Error("这个模型没有可用接入入口，不能保存");
+            window.WorkbenchDomain.setProjectMemberModel(
+              state, currentMember.id, modelSelect.value, routeSelect.value
+            );
+          } else {
+            currentMember.modelVersionId = null;
+            currentMember.accessRouteId =
+              (account.accessRouteIds || []).includes(account.primaryAccessRouteId)
+                ? account.primaryAccessRouteId : (account.accessRouteIds || [])[0] || null;
+          }
+          saveState(); renderProjects();
+          notify(modelSelect.value ? "该职位的模型和接入入口已保存。" : "该职位已恢复使用账号默认模型与入口。");
+        } catch (error) { notify("保存失败：" + error.message); }
+      };
+      row.append(identity, modelSelect, routeSelect, saveButton);
+      memberModelPanel.appendChild(row);
+      if (!modelChoices.length) {
+        const hint = document.createElement("p");
+        hint.className = "hint";
+        hint.textContent = "这个账号暂无可选的已关联型号/入口。请先在“模型档案”把精确模型 ID 关联到该账号及其接入入口。";
+        memberModelPanel.appendChild(hint);
+      }
+    });
+    body.appendChild(memberModelPanel);
+
+    const panel = document.createElement("div");
+    panel.className = "v2-card";
+    panel.innerHTML = "<h3>成果提交与项目共享</h3><p class=\"hint\">小组成果草稿默认仅留在本组。只有组长/负责人正式提交后，才会进入当前项目共享成果区。</p>";
+    const drafts = workspace.pendingArtifacts || [];
+    if (!drafts.length) panel.innerHTML += "<p class=\"hint\">目前没有待提交草稿。</p>";
+    drafts.forEach((artifact) => {
+      const submitters = (workspace.members || []).filter((m) => m.groupId === artifact.groupId &&
+        /(组长|负责人|项目经理|leader)/i.test(roles.find((r) => r.id === m.roleId)?.name || ""));
+      const row = document.createElement("div");
+      row.className = "v2-row";
+      const title = document.createElement("span");
+      title.textContent = (artifact.name || artifact.task || "未命名成果") + " · 待提交";
+      const select = document.createElement("select");
+      select.dataset.artifactSubmitter = artifact.id;
+      submitters.forEach((member) => {
+        const option = document.createElement("option");
+        option.value = member.id;
+        const account = (state.accounts || []).find((a) => a.id === member.accountId);
+        option.textContent = (account?.nickname || member.accountId) + " · " + (roles.find((r) => r.id === member.roleId)?.name || "");
+        select.appendChild(option);
+      });
+      const button = document.createElement("button");
+      button.type = "button"; button.dataset.artifactSubmit = artifact.id;
+      button.textContent = "正式提交"; button.disabled = !submitters.length;
+      row.append(title, select, button); panel.appendChild(row);
+    });
+    const submitted = workspace.artifacts || [];
+    if (submitted.length) {
+      const heading = document.createElement("h4"); heading.textContent = "项目共享成果"; panel.appendChild(heading);
+      submitted.forEach((artifact) => {
+        const row = document.createElement("p"); row.className = "hint";
+        row.textContent = (artifact.name || artifact.task || "成果") + " · 已正式提交";
+        panel.appendChild(row);
+      });
+    }
+    const reports = (state.projectReports || []).filter(report => report.projectId === selectedId);
+    if (reports.length) {
+      const heading = document.createElement("h4"); heading.textContent = "项目整合报告"; panel.appendChild(heading);
+      reports.forEach((report) => {
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = report.task || "项目整合报告";
+        const content = document.createElement("pre");
+        content.style.whiteSpace = "pre-wrap"; content.textContent = report.content || "";
+        details.append(summary, content); panel.appendChild(details);
+      });
+    }
+    body.appendChild(panel);
+
+    const taskHistoryPanel = document.createElement("div");
+    taskHistoryPanel.className = "v2-card";
+    taskHistoryPanel.innerHTML = `
+      <h3>项目任务记录</h3>
+      <p class="hint">自动记录真实执行结果、失败/等待原因、参与成员和成果引用。小组记录只在所属项目内展示。</p>
+      <label>筛选范围
+        <select id="project-task-history-filter" class="v2-input">
+          <option value="">全部项目任务</option>
+          ${groups.map(g => `<option value="${esc(g.id)}">${esc(g.name)}任务</option>`).join("")}
+        </select>
+      </label>
+      <div id="project-task-history-list"></div>
+    `;
+    body.appendChild(taskHistoryPanel);
+    const taskHistoryFilter = taskHistoryPanel.querySelector("#project-task-history-filter");
+    const renderProjectTaskHistory = () => {
+      const groupId = taskHistoryFilter.value || null;
+      const runs = window.WorkbenchDomain.getProjectTaskRuns(state, selectedId, groupId);
+      const list = taskHistoryPanel.querySelector("#project-task-history-list");
+      list.innerHTML = "";
+      if (!runs.length) { list.innerHTML = '<p class="hint">暂无任务记录。执行项目群任务后会自动保留记录。</p>'; return; }
+      runs.forEach(run => {
+        const card = document.createElement("details");
+        card.className = "v2-row";
+        const summary = document.createElement("summary");
+        const group = groups.find(g => g.id === run.groupId);
+        const statusText = ({completed:"完成",partial:"部分完成",failed:"失败",waiting:"等待提交",integration:"项目整合"})[run.status] || run.status;
+        summary.textContent = (group ? group.name + " · " : "项目总群 · ") + run.task + " · " + statusText + " · " + new Date(run.createdAt).toLocaleString();
+        const report = document.createElement("pre");
+        report.style.whiteSpace = "pre-wrap";
+        report.textContent = run.report || "无详细报告";
+        const meta = document.createElement("p");
+        meta.className = "hint";
+        meta.textContent = "参与成员：" + (run.memberIds || []).join("、") + "；关联成果：" + (run.sourceArtifactIds || []).join("、");
+        card.append(summary, meta, report);
+
+        const evidence = run.evidence || {};
+        const evidenceView = document.createElement("p");
+        evidenceView.className = "hint";
+        evidenceView.textContent = "交付文件：" + ((evidence.files || []).join("、") || "未登记") +
+          "；文件核验：" + ((evidence.verifiedFiles || []).join("、") || "未核验") +
+          "；变更文件：" + ((evidence.changedFiles || []).join("、") || "未登记") +
+          "；Git：" + (evidence.commitSha || "未登记") +
+          (evidence.branch ? " · 分支 " + evidence.branch : "") +
+          (evidence.workspacePath ? " · 工作区 " + evidence.workspacePath : "");
+        card.appendChild(evidenceView);
+        if (evidence.verification) {
+          const verification = document.createElement("p");
+          verification.className = "hint";
+          verification.textContent = "核验说明：" + evidence.verification;
+          card.appendChild(verification);
+        }
+
+        const evidenceForm = document.createElement("form");
+        evidenceForm.className = "v2-grid";
+        evidenceForm.innerHTML = `
+          <label>交付文件路径（每行一项）
+            <textarea name="files" class="v2-input" rows="2" placeholder="例如：docs/交付说明.md"></textarea>
+          </label>
+          <label>变更文件路径（每行一项）
+            <textarea name="changedFiles" class="v2-input" rows="2" placeholder="例如：src/main.rs"></textarea>
+          </label>
+          <label>Git commit SHA
+            <input name="commitSha" class="v2-input" value="${esc(evidence.commitSha || "")}" placeholder="7–40 位 commit SHA">
+          </label>
+          <label>Git 分支
+            <input name="branch" class="v2-input" value="${esc(evidence.branch || "")}" placeholder="例如：feature/task-123">
+          </label>
+          <label>核对说明
+            <input name="note" class="v2-input" value="${esc(evidence.note || "")}" placeholder="可留空">
+          </label>
+          <button type="submit">保存交付与 Git 记录</button>
+        `;
+        evidenceForm.querySelector('[name="files"]').value = (evidence.files || []).join("\n");
+        evidenceForm.querySelector('[name="changedFiles"]').value = (evidence.changedFiles || []).join("\n");
+        let workspacePath = evidence.workspacePath || "";
+        let nativeGitLoaded = false;
+        let verifiedFiles = [...(evidence.verifiedFiles || [])];
+        const nativeStatus = document.createElement("p");
+        nativeStatus.className = "hint";
+        nativeStatus.textContent = workspacePath ? "上次读取的工作区：" + workspacePath : "桌面版可读取本机 Git 仓库；浏览器预览版不具备本机文件访问能力。";
+        const inspectButton = document.createElement("button");
+        inspectButton.type = "button";
+        inspectButton.textContent = "选择本机 Git 工作区并读取状态";
+        inspectButton.onclick = async () => {
+          const openDialog = window.__TAURI__?.dialog?.open;
+          const invoke = window.__TAURI__?.core?.invoke;
+          if (!openDialog || !invoke) { notify("此功能需要运行桌面版 EXE。"); return; }
+          try {
+            const selected = await openDialog({ directory: true, multiple: false, title: "选择项目 Git 工作区" });
+            if (!selected) return;
+            const info = await invoke("inspect_git_workspace", { workspacePath: selected });
+            workspacePath = selected;
+            nativeGitLoaded = true;
+            verifiedFiles = [];
+            evidenceForm.querySelector('[name="branch"]').value = info.branch || "";
+            evidenceForm.querySelector('[name="commitSha"]').value = info.commitSha || "";
+            evidenceForm.querySelector('[name="changedFiles"]').value = (info.changedFiles || []).join("\n");
+            nativeStatus.textContent = "已读取：" + info.root + " · 分支 " + info.branch +
+              " · HEAD " + info.commitSha.slice(0, 12) + " · " + (info.changedFiles || []).length + " 个变更文件";
+            notify("已从本机 Git 读取真实状态；请核对后保存。");
+          } catch (error) { notify("读取 Git 工作区失败：" + error); }
+        };
+        const verifyButton = document.createElement("button");
+        verifyButton.type = "button";
+        verifyButton.textContent = "核验交付文件是否真实存在";
+        verifyButton.onclick = async () => {
+          const invoke = window.__TAURI__?.core?.invoke;
+          if (!invoke || !workspacePath) { notify("请先在桌面版选择 Git 工作区。"); return; }
+          const paths = evidenceForm.querySelector('[name="files"]').value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+          if (!paths.length) { notify("请先填写交付文件相对路径。"); return; }
+          const verified = [];
+          for (const path of paths) {
+            try {
+              await invoke("read_workspace_text_file", { workspacePath, relativePath: path });
+              verified.push(path);
+            } catch (error) { notify("文件核验失败：" + path + " · " + error); }
+          }
+          verifiedFiles = verified;
+          nativeStatus.textContent = "本机文件核验通过：" + (verified.join("、") || "无") +
+            "（UTF-8 文本，单文件不超过 1 MiB）";
+        };
+        evidenceForm.insertBefore(inspectButton, evidenceForm.querySelector('button[type="submit"]'));
+        evidenceForm.insertBefore(verifyButton, evidenceForm.querySelector('button[type="submit"]'));
+        evidenceForm.insertBefore(nativeStatus, evidenceForm.querySelector('button[type="submit"]'));
+        evidenceForm.onsubmit = event => {
+          event.preventDefault();
+          const lines = name => evidenceForm.querySelector('[name="' + name + '"]').value
+            .split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+          try {
+            window.WorkbenchDomain.updateProjectTaskRunEvidence(state, run.id, {
+              files: lines("files"), changedFiles: lines("changedFiles"),
+              commitSha: evidenceForm.querySelector('[name="commitSha"]').value.trim(),
+              branch: evidenceForm.querySelector('[name="branch"]').value.trim(),
+              note: evidenceForm.querySelector('[name="note"]').value.trim(),
+              workspacePath, verifiedFiles,
+              source: nativeGitLoaded ? "native-git" : verifiedFiles.length ? "native-files" : "manual",
+            });
+            saveState(); renderProjectTaskHistory();
+            notify(nativeGitLoaded ? "本机 Git 与文件核验结果已保存。" : "手动记录已保存，尚未自动核验。");
+          } catch (error) { notify("保存失败：" + error.message); }
+        };
+        card.appendChild(evidenceForm);
+        list.appendChild(card);
+      });
+    };
+    taskHistoryFilter.onchange = renderProjectTaskHistory;
+    renderProjectTaskHistory();
+
+    const knowledgePanel = document.createElement("div");
+    knowledgePanel.className = "v2-card";
+    knowledgePanel.innerHTML = `
+      <h3>项目资料库与团队记忆</h3>
+      <p class="hint">小组资料默认仅本组可见；项目共享资料会进入项目总群可读取范围。组间共享必须由组长/负责人正式发布。每次修改都会保留历史版本。</p>
+      <form id="project-knowledge-form" class="v2-grid">
+        <label>资料所属范围
+          <select name="scope" class="v2-input">
+            <option value="project">项目共享</option>
+            <option value="group">小组内部资料</option>
+          </select>
+        </label>
+        <label>所属小组（仅内部资料使用）
+          <select name="groupId" class="v2-input">${groups.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}</select>
+        </label>
+        <label>资料标题<input name="title" class="v2-input" required placeholder="例如：产品定位与技术约束"></label>
+        <label>资料类型<select name="kind" class="v2-input"><option>事实</option><option>结论</option><option>决策</option><option>偏好</option><option>技术方案</option><option>任务交接</option></select></label>
+        <label>可信度<select name="confidence" class="v2-input"><option>已验证</option><option>待验证</option><option>有争议</option><option>推测</option><option>建议</option></select></label>
+        <label>验证状态<select name="verification" class="v2-input"><option>已验证</option><option>待验证</option><option>有争议</option></select></label>
+        <label>来源<input name="source" class="v2-input" placeholder="例如：任务 #12、会议记录"></label>
+        <label>关联任务<input name="relatedTaskId" class="v2-input" placeholder="可留空"></label>
+        <label style="grid-column:1/-1">内容<textarea name="content" class="v2-input" rows="4" required placeholder="记录事实、结论、约束或交接内容"></textarea></label>
+        <button class="primary" type="submit">保存资料</button>
+      </form>
+      <div class="v2-row"><label>查看资料
+        <select id="project-knowledge-view" class="v2-input">
+          <option value="">项目共享资料</option>
+          ${groups.map(g => `<option value="${esc(g.id)}">${esc(g.name)}（含项目共享）</option>`).join("")}
+        </select>
+      </label></div>
+      <div id="project-knowledge-list"></div>
+    `;
+    body.appendChild(knowledgePanel);
+    const knowledgeForm = knowledgePanel.querySelector("#project-knowledge-form");
+    const scopeSelect = knowledgeForm.querySelector('[name="scope"]');
+    const groupSelect = knowledgeForm.querySelector('[name="groupId"]');
+    scopeSelect.onchange = () => { groupSelect.disabled = scopeSelect.value === "project"; };
+    groupSelect.disabled = scopeSelect.value === "project";
+    const knowledgeView = knowledgePanel.querySelector("#project-knowledge-view");
+    const renderKnowledgeList = () => {
+      const selectedGroupId = knowledgeView.value || null;
+      const items = window.WorkbenchDomain.getProjectKnowledge(state, selectedId, selectedGroupId);
+      const list = knowledgePanel.querySelector("#project-knowledge-list");
+      list.innerHTML = "";
+      if (!items.length) { list.innerHTML = '<p class="hint">当前范围暂无资料。</p>'; return; }
+      items.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "v2-row";
+        const details = document.createElement("div");
+        details.style.flex = "1";
+        const title = document.createElement("strong");
+        title.textContent = item.title + " · v" + item.version;
+        const meta = document.createElement("p");
+        meta.className = "hint";
+        meta.textContent = [item.kind, item.sharedFromProjectId ? "来自项目：" + (state.projects.find(p => p.id === item.sharedFromProjectId)?.name || item.sharedFromProjectId) : item.access === "project" ? "项目共享" : "小组内部", item.confidence, item.verification, item.source].filter(Boolean).join(" · ");
+        const content = document.createElement("p");
+        content.textContent = item.content;
+        details.append(title, meta, content);
+        const historyItems = (state.projectKnowledgeHistory || []).filter(h => h.knowledgeId === item.id)
+          .sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+        if (historyItems.length && !item.sharedFromProjectId) {
+          const historyDetails = document.createElement("details");
+          const historySummary = document.createElement("summary");
+          historySummary.textContent = "历史版本（" + historyItems.length + "）";
+          historyDetails.appendChild(historySummary);
+          historyItems.forEach(h => {
+            const revisionRow = document.createElement("div");
+            revisionRow.className = "v2-row";
+            const entry = document.createElement("p");
+            entry.className = "hint";
+            entry.style.flex = "1";
+            entry.textContent = "v" + h.version + " · " + new Date(h.savedAt).toLocaleString() + " · " + h.title + "：" + h.content;
+            const restoreButton = document.createElement("button");
+            restoreButton.type = "button";
+            restoreButton.textContent = "恢复此版本";
+            restoreButton.onclick = () => {
+              if (!confirm("将这份历史内容恢复为新的当前版本？当前访问范围和共享权限会保持不变。")) return;
+              try {
+                window.WorkbenchDomain.restoreProjectKnowledgeVersion(state, item.id, h.id);
+                saveState(); renderProjects(); notify("已恢复历史内容，并保留恢复前版本。");
+              } catch (error) { notify("恢复失败：" + error.message); }
+            };
+            revisionRow.append(entry, restoreButton);
+            historyDetails.appendChild(revisionRow);
+          });
+          details.appendChild(historyDetails);
+        }
+        card.appendChild(details);
+        if (!item.sharedFromProjectId) {
+          const editButton = document.createElement("button");
+          editButton.type = "button"; editButton.textContent = "编辑并存新版本";
+          editButton.onclick = () => {
+            const nextTitle = prompt("资料标题", item.title);
+            if (nextTitle === null) return;
+            const nextContent = prompt("资料内容", item.content);
+            if (nextContent === null) return;
+            try {
+              window.WorkbenchDomain.saveProjectKnowledge(state, {
+                id: item.id, projectId: selectedId, groupId: item.groupId,
+                access: item.access, title: nextTitle, content: nextContent,
+                kind: item.kind, source: item.source, confidence: item.confidence,
+                verification: item.verification, relatedTaskId: item.relatedTaskId,
+              });
+              saveState(); renderProjects(); notify("资料已更新，旧版本已保留。");
+            } catch (error) { notify("更新失败：" + error.message); }
+          };
+          card.appendChild(editButton);
+        }
+        if (item.access === "group") {
+          const publishers = (workspace.members || []).filter(m => m.groupId === item.groupId &&
+            /(组长|负责人|项目经理|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || ""));
+          const publisherSelect = document.createElement("select");
+          publishers.forEach(m => {
+            const option = document.createElement("option"); option.value = m.id;
+            const account = (state.accounts || []).find(a => a.id === m.accountId);
+            option.textContent = (account?.nickname || m.accountId) + " · " + (roles.find(r => r.id === m.roleId)?.name || "");
+            publisherSelect.appendChild(option);
+          });
+          const publishButton = document.createElement("button");
+          publishButton.type = "button"; publishButton.textContent = "发布到项目共享";
+          publishButton.disabled = !publishers.length;
+          publishButton.onclick = () => {
+            try {
+              window.WorkbenchDomain.publishProjectKnowledge(state, item.id, publisherSelect.value);
+              saveState(); renderProjects(); notify("资料已发布到项目共享区。");
+            } catch (error) { notify("发布失败：" + error.message); }
+          };
+          card.append(publisherSelect, publishButton);
+        }
+        if (!item.sharedFromProjectId) {
+          const shareTargets = (state.projects || []).filter(p => p.id !== selectedId);
+          if (shareTargets.length) {
+            const shareBox = document.createElement("div");
+            shareBox.className = "v2-row";
+            const targetSelect = document.createElement("select");
+            shareTargets.forEach(project => {
+              const option = document.createElement("option");
+              option.value = project.id; option.textContent = project.name;
+              targetSelect.appendChild(option);
+            });
+            const shareMembers = (workspace.members || []).filter(m =>
+              m.status !== "disabled" &&
+              (item.access !== "group" || m.groupId === item.groupId) &&
+              (item.access === "group"
+                ? /(组长|负责人|项目经理|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || "")
+                : /(项目经理|总负责人|负责人|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || "")));
+            const memberSelect = document.createElement("select");
+            shareMembers.forEach(m => {
+              const option = document.createElement("option"); option.value = m.id;
+              const account = (state.accounts || []).find(a => a.id === m.accountId);
+              option.textContent = (account?.nickname || m.accountId) + " · " + (roles.find(r => r.id === m.roleId)?.name || "");
+              memberSelect.appendChild(option);
+            });
+            const shareButton = document.createElement("button");
+            shareButton.type = "button"; shareButton.textContent = "授权共享到项目";
+            shareButton.disabled = !shareMembers.length;
+            shareButton.onclick = () => {
+              try {
+                window.WorkbenchDomain.shareProjectKnowledge(state, item.id, targetSelect.value, memberSelect.value);
+                saveState(); renderProjects(); notify("已建立跨项目资料授权。");
+              } catch (error) { notify("授权失败：" + error.message); }
+            };
+            shareBox.append(targetSelect, memberSelect, shareButton);
+            card.appendChild(shareBox);
+          }
+          const activeGrants = (state.projectKnowledgeGrants || []).filter(g =>
+            g.knowledgeId === item.id && g.sourceProjectId === selectedId && g.status === "active");
+          activeGrants.forEach(grant => {
+            const grantRow = document.createElement("div");
+            grantRow.className = "v2-row";
+            const targetName = state.projects.find(p => p.id === grant.targetProjectId)?.name || grant.targetProjectId;
+            const grantLabel = document.createElement("span");
+            grantLabel.textContent = "已授权：" + targetName;
+            const revokeSelect = document.createElement("select");
+            const revokers = (workspace.members || []).filter(m =>
+              m.status !== "disabled" &&
+              (item.access !== "group" || m.groupId === item.groupId) &&
+              (item.access === "group"
+                ? /(组长|负责人|项目经理|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || "")
+                : /(项目经理|总负责人|负责人|leader)/i.test(roles.find(r => r.id === m.roleId)?.name || "")));
+            revokers.forEach(m => {
+              const option = document.createElement("option"); option.value = m.id;
+              const account = (state.accounts || []).find(a => a.id === m.accountId);
+              option.textContent = (account?.nickname || m.accountId) + " · " + (roles.find(r => r.id === m.roleId)?.name || "");
+              revokeSelect.appendChild(option);
+            });
+            const revokeButton = document.createElement("button");
+            revokeButton.type = "button"; revokeButton.textContent = "撤销授权";
+            revokeButton.disabled = !revokers.length;
+            revokeButton.onclick = () => {
+              try {
+                window.WorkbenchDomain.revokeProjectKnowledgeShare(state, grant.id, revokeSelect.value);
+                saveState(); renderProjects(); notify("跨项目授权已撤销。");
+              } catch (error) { notify("撤销失败：" + error.message); }
+            };
+            grantRow.append(grantLabel, revokeSelect, revokeButton);
+            card.appendChild(grantRow);
+          });
+        }
+        list.appendChild(card);
+      });
+    };
+    knowledgeView.onchange = renderKnowledgeList;
+    renderKnowledgeList();
+    knowledgeForm.onsubmit = event => {
+      event.preventDefault();
+      try {
+        const data = new FormData(knowledgeForm);
+        const access = data.get("scope") === "project" ? "project" : "group";
+        window.WorkbenchDomain.saveProjectKnowledge(state, {
+          projectId: selectedId,
+          groupId: access === "group" ? data.get("groupId") : null,
+          access, title: data.get("title"), content: data.get("content"),
+          kind: data.get("kind"), confidence: data.get("confidence"),
+          verification: data.get("verification"), source: data.get("source"),
+          relatedTaskId: data.get("relatedTaskId"),
+        });
+        saveState(); knowledgeForm.reset(); scopeSelect.dispatchEvent(new Event("change"));
+        renderKnowledgeList(); notify("项目资料已保存并记录版本。");
+      } catch (error) { notify("保存失败：" + error.message); }
+    };
+
+    panel.querySelectorAll("[data-artifact-submit]").forEach((button) => button.onclick = () => {
+      const select = panel.querySelector('[data-artifact-submitter="' + button.dataset.artifactSubmit + '"]');
+      if (!select?.value) { notify("需要先在该小组设置组长/负责人职位成员。"); return; }
+      try {
+        window.WorkbenchDomain.submitProjectArtifact(state, button.dataset.artifactSubmit, select.value);
+        saveState(); renderProjects(); notify("成果已正式提交，仅在当前项目共享。");
+      } catch (error) { notify("提交失败：" + error.message); }
+    });
+  }
+  const projectForm = body.querySelector("#project-create-form");
+  projectForm.onsubmit = e => {
+    e.preventDefault();
+    try {
+      const created = window.WorkbenchDomain.createProject(state, new FormData(projectForm).get("name"));
+      state.activeProjectId = created.id; saveState(); renderProjects(); notify("项目已创建。");
+    } catch (error) { notify("创建失败：" + error.message); }
+  };
+  body.querySelectorAll("[data-project-channel]").forEach(button => button.onclick = () => {
+    const channelId = button.dataset.projectChannel;
+    document.querySelector('.rail-btn[data-view="chat"]')?.click();
+    if (!window.openProjectChannel?.(channelId)) notify("项目群聊暂时无法打开，请刷新后重试。");
+  });
+  const select = body.querySelector("#project-select");
+  if (select) select.onchange = () => { state.activeProjectId = select.value; saveState(); renderProjects(); };
+  const groupForm = body.querySelector("#project-group-form");
+  if (groupForm) groupForm.onsubmit = e => {
+    e.preventDefault();
+    try {
+      const data = new FormData(groupForm);
+      window.WorkbenchDomain.createProjectGroup(state, selectedId, data.get("name"), data.get("parentId") || null);
+      saveState(); renderProjects(); notify("小组已创建，并建立项目专属群聊入口。");
+    } catch (error) { notify("创建失败：" + error.message); }
+  };
+  const roleForm = body.querySelector("#project-role-form");
+  if (roleForm) roleForm.onsubmit = e => {
+    e.preventDefault();
+    try {
+      const data = new FormData(roleForm);
+      window.WorkbenchDomain.createProjectRole(state, selectedId, data.get("name"), data.get("description"));
+      saveState(); renderProjects(); notify("职位已创建。");
+    } catch (error) { notify("创建失败：" + error.message); }
+  };
+  const memberForm = body.querySelector("#project-member-form");
+  if (memberForm) memberForm.onsubmit = e => {
+    e.preventDefault();
+    try {
+      const data = new FormData(memberForm);
+      window.WorkbenchDomain.assignProjectMember(state, selectedId, data.get("groupId"), data.get("accountId"), data.get("roleId"));
+      saveState(); renderProjects(); notify("成员已加入项目。");
+    } catch (error) { notify("分配失败：" + error.message); }
+  };
 }
 
 // ---------- 更多：看板 / 账本 / 文件 / 记忆 / 插件 / 手机 / 通知 ----------
@@ -1040,17 +1429,18 @@ let moreTab = "board";
 const BOARD_COLS = [["todo","待办"],["doing","进行中"],["review","待评审"],["done","已完成"]];
 function renderMore() {
   const tabs = [["board","看板"],["ledger","账本"],["files","文件"],["memory","记忆"],
-    ["adapters","插件"],["notify","通知"],["fav","收藏"],
+    ["models","模型档案"],["projects","项目"],["adapters","插件"],["notify","通知"],["fav","收藏"],
     ["org","组织"],["archive","档案"],["tutorial","教程"],["settings","设置"]];
   // 被搬进更多页的区块先停回停车位，避免重渲染被销毁
   const park = $2("#park");
   ["view-org","view-archive","view-settings"].forEach((id) => { const el = document.getElementById(id); if (el && park) { el.hidden = true; park.appendChild(el); } });
-  const META = { board:["看板","任务待办到完成，评审打分在这里。"], ledger:["账本","签到领取与任务消耗，一眼看清。"],
+  const META = { board:["看板","任务待办到完成，评审打分在这里。"], ledger:["账本","用户手动录入的额度领取与消耗记录。"],
     files:["文件","AI 产出存这里，带版本可导出。"], memory:["记忆","每组的偏好与历史结论，派活自动带上。"],
-    adapters:["插件","每个平台一个适配器，失效会提醒更新。"], notify:["通知","任务完成、额度告急、登录过期都在这里。"],
+    models:["模型档案","能力标签按具体模型型号和版本维护，不按工作台品牌维护。"], projects:["项目","项目群聊可独立派活；组长正式提交的成果才进入项目共享区。"],
+    adapters:["适配器","网页平台专用适配器尚未接入，暂不支持自动签到或网页派活。"], notify:["通知","任务完成、额度告急、登录过期都在这里。"],
     fav:["收藏","好用的派活话术存这里，一键再发。"], org:["组织","头—组—子组，改名、加子组、设组长。"],
-    archive:["档案","任务单、监工汇报与留痕记录。"], tutorial:["教程","注册签到领免费额度。"],
-    settings:["设置","代理、提醒、偏好与数据备份。"] };
+    archive:["档案","任务单、监工汇报与留痕记录。"], tutorial:["教程","注册与 API 申请步骤参考；免费政策以官网为准。"],
+    settings:["设置","偏好、隐私与数据备份；代理转发尚未接入。"] };
   const [mt, ms] = META[moreTab] || ["更多",""];
   $2("#more-view").innerHTML = `
     ${pageHead(mt, ms)}
@@ -1060,7 +1450,7 @@ function renderMore() {
   $2("#more-view").querySelectorAll("[data-more]").forEach((b) =>
     b.onclick = () => { moreTab = b.dataset.more; renderMore(); });
   ({ board: renderBoard, ledger: renderLedger, files: renderFiles, memory: renderMemory,
-     adapters: renderAdapters, notify: renderNotify, fav: renderFav,
+     models: renderModelCatalog, projects: renderProjects, adapters: renderAdapters, notify: renderNotify, fav: renderFav,
      org: () => mountSection("view-org", () => refreshTree()),
      archive: () => mountSection("view-archive"),
      settings: () => mountSection("view-settings"),
@@ -1114,15 +1504,17 @@ function renderBoard() {
   });
 }
 function renderLedger() {
-  const max = Math.max(1, ...state.quotaLedger.flatMap((d) => [d.in, d.out]));
+  const hasData = Array.isArray(state.quotaLedger) && state.quotaLedger.length > 0;
+  const max = Math.max(1, ...(state.quotaLedger || []).flatMap((d) => [d.in, d.out]));
   $2("#more-body").innerHTML = `
-    <div class="v2-card"><h3>近 7 天领取 vs 消耗</h3>
-    <div class="chart">${state.quotaLedger.map((d) => `
+    <div class="v2-card"><h3>额度领取与消耗</h3>
+    ${hasData ? `<div class="chart">${state.quotaLedger.map((d) => `
       <div class="chart-col"><span>+${d.in}</span><div class="chart-bar" style="height:${d.in / max * 78}px"></div>
-      <div class="chart-bar out" style="height:${d.out / max * 78}px"></div><span>-${d.out}</span><span>${d.day}</span></div>`).join("")}
-    </div><p class="hint">绿柱领取，橙柱消耗。</p></div>
+      <div class="chart-bar out" style="height:${d.out / max * 78}px"></div><span>-${d.out}</span><span>${esc(d.day)}</span></div>`).join("")}
+    </div><p class="hint">这里只显示用户确认并录入的记录，不会自动估算或伪造到账。</p>`
+      : '<p class="hint">暂无真实额度领取/消耗记录。平台额度查询和自动签到尚未接入。</p>'}</div>
     ${sectionTitle("领取记录")}<div class="v2-card">
-    <div class="log-list">${state.ledgerLog.slice(0, 40).join("\n") || "暂无签到记录，去「定时」一键签到。"}</div></div>`;
+    <div class="log-list">${(state.ledgerLog || []).slice(0, 40).map(esc).join("\n") || "暂无真实签到记录。"}</div></div>`;
 }
 function renderFiles() {
   $2("#more-body").innerHTML = `
@@ -1133,7 +1525,7 @@ function renderFiles() {
       <p>来源：${esc(f.from)} · ${new Date(f.ts).toLocaleString()}</p>
       <p>${esc(f.content.slice(0, 120))}${f.content.length > 120 ? "…" : ""}</p>
       <div class="v2-row"><button data-fexport="${f.id}">导出</button>
-      <button data-fver="${f.id}">存新版本</button><button class="btn-text danger" data-fdel="${f.id}">删除</button></div></div>`).join("") || '<p class="hint">暂无文件，任务完成后产出自动存入。</p>'}
+      <button data-fver="${f.id}">存新版本</button><button class="btn-text danger" data-fdel="${f.id}">删除</button></div></div>`).join("") || '<p class="hint">暂无文件。成功完成的群聊任务报告会自动存入这里，也可以手动新建文件。</p>'}
     </div>`;
   $2("#file-add").onclick = () => {
     const name = prompt("文件名", "新产出.md"); if (!name) return;
@@ -1177,69 +1569,20 @@ function renderMemory() {
 }
 function renderAdapters() {
   $2("#more-body").innerHTML = `
-    <div class="v2-toolbar"><button class="primary" id="ad-import">导入适配器</button>
-    <button id="ad-check">检查更新</button><span class="hint">骨架代码在项目 adapters/ 目录</span></div>
-    <div class="v2-grid">${state.adapters.map((a) => `
-      <div class="v2-card"><h3>${esc(a.platform)} 适配器 <span class="badge">v${esc(a.version)}</span>
-      ${a.outdated ? '<span class="tag hot">可能失效·待更新</span>' : '<span class="tag free">正常</span>'}</h3>
-      <div class="kv"><span>启用</span>${switchHtml("ad-sw-" + a.id, a.enabled)}</div></div>`).join("")}</div>`;
-  state.adapters.forEach((a) => {
-    const el = $2("#ad-sw-" + a.id);
-    if (el) el.onchange = (e) => { a.enabled = e.target.checked; saveState(); notify(`${a.platform} 适配器已${a.enabled ? "启用" : "停用"}`); };
-  });
-  $2("#ad-import").onclick = () => {
-    const raw = prompt('粘贴适配器 JSON，如 {"platform":"新平台","version":"0.1.0"}'); if (!raw) return;
-    try {
-      const d = JSON.parse(raw);
-      if (!d.platform) throw new Error("bad");
-      state.adapters.push({ id: "ad" + Date.now(), platform: d.platform, version: d.version || "0.1.0", enabled: true, outdated: false });
-      saveState(); renderAdapters(); notify(`适配器「${d.platform}」导入成功。`);
-    } catch (e) { alert("JSON 无效，需要包含 platform 字段。"); }
-  };
-  $2("#ad-check").onclick = () => {
-    const old = state.adapters.filter((a) => a.outdated);
-    notify(old.length ? `发现 ${old.length} 个适配器可能失效：${old.map((a) => a.platform).join("、")}，请更新后再用。` : "全部适配器为最新。");
-  };
-}
-function drawQr(canvas, seed) {
-  const ctx = canvas.getContext("2d"); const n = 25, cell = canvas.width / n;
-  let h = 2166136261;
-  const rnd = () => { h ^= h << 13; h ^= h >> 17; h ^= h << 5; return ((h >>> 0) % 100) / 100; };
-  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = "#141a26";
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (rnd() > 0.52) ctx.fillRect(x * cell, y * cell, cell, cell);
-  for (const [x, y] of [[0,0],[n-7,0],[0,n-7]]) {
-    ctx.fillRect(x * cell, y * cell, 7 * cell, 7 * cell);
-    ctx.fillStyle = "#fff"; ctx.fillRect((x+1) * cell, (y+1) * cell, 5 * cell, 5 * cell);
-    ctx.fillStyle = "#141a26"; ctx.fillRect((x+2) * cell, (y+2) * cell, 3 * cell, 3 * cell);
-  }
-}
-function renderPhone() {
-  const code = "WB-" + Math.floor(1000 + Math.random() * 9000);
-  $2("#more-body").innerHTML = `
-    <div class="v2-grid">
-      <div class="v2-card" style="text-align:center"><h3>手机遥控 · 局域网配对（模拟）</h3>
-        <div class="qr-box"><canvas id="qr" width="250" height="250"></canvas></div>
-        <p>同一 WiFi 下手机扫码配对，配对码 <b>${code}</b></p>
-        <div class="v2-row" style="justify-content:center">
-          <button class="primary" id="phone-pair">${state.phonePaired ? "已配对 ✓ 重新配对" : "模拟扫码配对"}</button></div>
-        <p class="hint">桌面版由本地服务提供配对页；异地联动走加密中继（见 docs/DESKTOP.md）。</p></div>
-      <div><div class="phone-frame"><div class="phone-head">多AI智能工作台 · 手机端</div>
-        <div class="phone-body" id="phone-body">
-          <div class="bubble">监工：团队在线，${state.accounts.filter(usable).length} 个账号可用。</div>
-          <div class="bubble">总调用 ${state.accounts.reduce((t,a)=>t+(a.usage?.calls||0),0)} 次。</div>
-        </div>
-        <div style="display:flex;gap:8px;padding:12px"><input id="phone-input" class="v2-input" style="flex:1" placeholder="手机发任务…">
-        <button class="primary" id="phone-send">发送</button></div></div></div>
+    <div class="v2-card">
+      <h3>平台适配器尚未开放</h3>
+      <p>当前没有可执行的网页平台自动化适配器。网页账号只负责打开平台官网；不会读取网页内容、自动签到或声称适配器已启用。</p>
+      <p class="hint">目前可用的真实 AI 调用方式是：服务商提供的 OpenAI 兼容 API Key，或本机 Ollama。平台专用网页派活和签到适配器需要逐个平台开发、验证后再开放。</p>
     </div>`;
-  drawQr($2("#qr"), code + todayStr());
-  $2("#phone-pair").onclick = () => { state.phonePaired = true; saveState(); notify("手机配对成功（模拟），可远程发任务看汇报。"); renderPhone(); };
-  $2("#phone-send").onclick = () => {
-    const v = $2("#phone-input").value.trim(); if (!v) return;
-    if (!state.phonePaired) { alert("先配对。"); return; }
-    $2("#phone-body").insertAdjacentHTML("beforeend", `<div class="bubble" style="align-self:flex-end;background:var(--bubble-me)">${esc(v)}</div>`);
-    setTimeout(() => { gotoView("chat"); submitTask(v); }, 500);
-  };
+}
+
+function renderPhone() {
+  $2("#more-body").innerHTML = `
+    <div class="v2-card">
+      <h3>手机远程联动</h3>
+      <p>尚未接入真实配对服务。本页不会生成二维码、配对码或虚构在线状态。</p>
+      <p class="hint">目前请直接在电脑端使用群聊。手机远程功能完成真机验证后再开放。</p>
+    </div>`;
 }
 function renderNotify() {
   $2("#more-body").innerHTML = `
@@ -1354,11 +1697,11 @@ function renderSettings() {
   const backupDue = !s.lastExport || Date.now() - s.lastExport > 7 * 86400000;
   $2("#settings-v2").innerHTML = `
     ${backupDue ? `<div class="banner">建议导出一份配置备份${s.lastExport ? "（上次已超过 7 天）" : ""}。</div>` : ""}
-    ${sectionTitle("代理", "国外 AI 用你自备的代理，本项目不提供节点")}
+    ${sectionTitle("代理（暂未接入）", "按账号代理转发和系统代理检测尚未实现")}
     <div class="card">
-      <div class="kv"><span>跟随系统代理</span>${switchHtml("set-follow-proxy", s.followProxy)}</div>
-      <div class="kv"><span>代理地址</span><input id="set-proxy-addr" class="v2-input" value="${esc(s.proxyAddr)}"></div>
-      <div class="kv"><span>代理检测</span><span><button id="btn-proxy-test">检测</button> <span id="proxy-result" class="hint">${s.proxyDetected ? "上次检测：通" : "未检测"}</span></span></div>
+      <div class="kv"><span>跟随系统代理</span>${switchHtml("set-follow-proxy", false, true)}</div>
+      <div class="kv"><span>代理地址</span><input id="set-proxy-addr" class="v2-input" value="${esc(s.proxyAddr)}" disabled></div>
+      <div class="kv"><span>代理检测</span><span><button id="btn-proxy-test" disabled>暂不可检测</button> <span id="proxy-result" class="hint">${s.proxyDetected ? "尚未实现" : "未检测"}</span></span></div>
     </div>
     ${sectionTitle("提醒与偏好")}
     <div class="card">
@@ -1403,13 +1746,9 @@ function renderSettings() {
   $2("#set-follow-proxy").onchange = (e) => { s.followProxy = e.target.checked; saveState(); refreshAll(); };
   $2("#set-proxy-addr").onchange = (e) => { s.proxyAddr = e.target.value.trim(); saveState(); };
   $2("#btn-proxy-test").onclick = async () => {
-    const out = $2("#proxy-result"); out.textContent = "检测中…";
-    await wait(700);
-    const ok = s.followProxy && !!s.proxyAddr;
-    s.proxyDetected = ok; saveState();
-    out.textContent = ok ? `✓ 代理通（模拟延迟 ${40 + Math.floor(Math.random() * 90)}ms），国外 AI 可用`
-      : "✗ 未通：先开 Clash 并设系统代理，或填代理地址，再检测。";
-    refreshAll();
+    const out = $2("#proxy-result");
+    s.proxyDetected = false; saveState();
+    out.textContent = "代理检测/按账号代理转发尚未实现；此处不会伪报连通。";
   };
   $2("#set-privacy").onchange = (e) => { s.privacy = e.target.checked; saveState(); document.body.classList.toggle("privacy", s.privacy); };
   $2("#set-offline").onchange = (e) => {
@@ -1488,8 +1827,8 @@ function syncGuide() {
 }
 function openGuide() {
   const steps = [
-    ["第 1 步：选模板", "左侧「模板」选视频制作/代码编写等，国内版不用代理，卡片写明需要几个什么账号。", "templates"],
-    ["第 2 步：登账号", "「额度→账号管理」用账号模式添加豆包/DeepSeek，不用 key；没账号先看「教程」注册签到领额度。", "tutorial"],
+    ["第 1 步：选模板", "左侧「模板」可以套用内置参考配方，也可以从空白组织开始。配方里的模型版本仅供参考，实际以你配置并测试成功的账号为准。", "templates"],
+    ["第 2 步：添加账号", "网页账号目前只负责打开平台官网；要让 AI 真正参与群聊，请添加服务商 API Key，或配置本机 Ollama。免费额度以服务商当前政策为准。", "tutorial"],
     ["第 3 步：发任务", "先点「添加AI账号」填 Key 测试连通，再回聊天发任务，成员真调用、监工汇总。", "chat"],
   ];
   let i = Math.min(state.guide.step || 0, 2);
@@ -1575,9 +1914,9 @@ function submitTask(text) {
 function render(view) {
   ({ schedule: renderSchedule, phone: renderPhoneApp, templates: renderTemplates, ladder: renderLadder,
      tutorial: renderTutorial, more: renderMore }[view] || (() => {}))();
-  const TODO = { schedule: "签到说明：智谱清言每日登录送200积分（登录即发）；豆包/讯飞星火有签到活动需在平台窗口手动领；DeepSeek/Kimi/通义/元宝无签到。点「用量→一键签到」逐个打开账号窗口。本页自动定时签到为待做，不会假报签到成功。",
-    phone: "⚠ 待做：手机遥控尚未接入，本页是界面演示。真干活请在聊天页发任务。",
-    ladder: "参考信息：天梯为人工整理的大致档位，非官方分数，以各平台实际模型为准。" };
+  const TODO = { schedule: "签到说明：目前没有接入任何经过验证的平台签到适配器。网页账号只能打开官网，由用户自行查看和操作；软件不会记录虚假的签到结果。",
+    phone: "手机远程联动尚未接入；本页不会生成模拟配对或在线状态。",
+    ladder: "实时榜单数据源尚未接入，当前不提供排名、分数或模型强弱结论。" };
   if (TODO[view]) {
     const el = document.getElementById(view + "-view");
     if (el && !el.querySelector(".todo-banner")) {

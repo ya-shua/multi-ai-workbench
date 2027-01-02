@@ -54,9 +54,213 @@ fn open_account_window(
     Ok(())
 }
 
+
+fn canonical_git_root(raw: &str) -> Result<std::path::PathBuf, String> {
+    let requested = std::path::Path::new(raw);
+    if !requested.is_absolute() {
+        return Err("工作区路径必须是绝对路径".into());
+    }
+    let requested = requested.canonicalize().map_err(|e| format!("无法访问工作区目录: {e}"))?;
+    if !requested.is_dir() {
+        return Err("选择的工作区不是目录".into());
+    }
+    let output = std::process::Command::new("git")
+        .args(["rev-parse", "--show-toplevel"])
+        .current_dir(&requested)
+        .output()
+        .map_err(|e| format!("无法启动 Git，请确认已安装 Git: {e}"))?;
+    if !output.status.success() {
+        return Err("所选目录不是 Git 仓库".into());
+    }
+    let root_text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let root = std::path::PathBuf::from(root_text).canonicalize()
+        .map_err(|e| format!("无法解析 Git 仓库根目录: {e}"))?;
+    Ok(root)
+}
+
+#[tauri::command]
+fn inspect_git_workspace(workspace_path: String) -> Result<serde_json::Value, String> {
+    let root = canonical_git_root(&workspace_path)?;
+    let run = |args: &[&str]| -> Result<String, String> {
+        let output = std::process::Command::new("git").args(args).current_dir(&root)
+            .output().map_err(|e| format!("执行 Git 命令失败: {e}"))?;
+        if !output.status.success() {
+            return Err(format!("Git {} 失败: {}", args.join(" "), String::from_utf8_lossy(&output.stderr).trim()));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    };
+    let branch = run(&["rev-parse", "--abbrev-ref", "HEAD"])?;
+    let commit_sha = run(&["rev-parse", "HEAD"])?;
+    let status = run(&["status", "--short", "--branch"])?;
+    let tracked = run(&["diff", "--name-only", "HEAD", "--"])?;
+    let untracked = run(&["ls-files", "--others", "--exclude-standard"])?;
+    let changed_files = tracked.lines().chain(untracked.lines())
+        .map(str::trim).filter(|s| !s.is_empty())
+        .map(str::to_string).collect::<std::collections::BTreeSet<_>>()
+        .into_iter().collect::<Vec<_>>();
+    Ok(serde_json::json!({
+        "root": root.to_string_lossy(),
+        "branch": branch,
+        "commitSha": commit_sha,
+        "status": status,
+        "changedFiles": changed_files,
+        "verification": "已由本机 Git 命令读取"
+    }))
+}
+
+fn validate_workspace_relative_path(raw: &str) -> Result<std::path::PathBuf, String> {
+    let relative = std::path::Path::new(raw);
+    if relative.as_os_str().is_empty() || relative.is_absolute() ||
+        relative.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_))) {
+        return Err("文件路径必须是工作区内的相对路径，不能包含 ..".into());
+    }
+    Ok(relative.to_path_buf())
+}
+
+#[tauri::command]
+fn read_workspace_text_file(workspace_path: String, relative_path: String) -> Result<serde_json::Value, String> {
+    let root = canonical_git_root(&workspace_path)?;
+    let relative = validate_workspace_relative_path(&relative_path)?;
+    let candidate = root.join(&relative);
+    let path = candidate.canonicalize().map_err(|e| format!("无法读取文件: {e}"))?;
+    if !path.starts_with(&root) || !path.is_file() {
+        return Err("文件不在所选 Git 工作区内，或不是普通文件".into());
+    }
+    let metadata = std::fs::metadata(&path).map_err(|e| e.to_string())?;
+    if metadata.len() > 1_048_576 {
+        return Err("单个文本文件最大支持 1 MiB".into());
+    }
+    let bytes = std::fs::read(&path).map_err(|e| format!("读取文件失败: {e}"))?;
+    let content = String::from_utf8(bytes).map_err(|_| "该文件不是 UTF-8 文本，未读取".to_string())?;
+    Ok(serde_json::json!({
+        "path": relative.to_string_lossy(),
+        "size": metadata.len(),
+        "content": content,
+        "verification": "已由本机文件系统读取"
+    }))
+}
+
+fn validate_api_url(raw: &str) -> Result<reqwest::Url, String> {
+    let parsed = reqwest::Url::parse(raw).map_err(|e| format!("API 地址不合法: {e}"))?;
+    let local_http = parsed.scheme() == "http"
+        && matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    if parsed.scheme() != "https" && !local_http {
+        return Err("API 地址必须使用 HTTPS；仅允许 localhost/127.0.0.1/::1 上的 Ollama 使用 HTTP".into());
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("API 地址不能在 URL 中嵌入用户名或密码".into());
+    }
+    Ok(parsed)
+}
+
+#[tauri::command]
+async fn api_http_post(
+    url: String,
+    api_key: Option<String>,
+    body: serde_json::Value,
+    timeout_ms: Option<u64>,
+) -> Result<serde_json::Value, String> {
+    let parsed = validate_api_url(&url)?;
+    let timeout = std::time::Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(1_000, 300_000));
+    let client = reqwest::Client::builder()
+        .timeout(timeout)
+        // API Key 不得跟随 30x 跳转发送到另一地址。
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))?;
+    let mut request = client.post(parsed).json(&body);
+    if let Some(key) = api_key.filter(|k| !k.trim().is_empty()) {
+        request = request.bearer_auth(key.trim());
+    }
+    let response = request.send().await.map_err(|e| {
+        if e.is_timeout() { format!("请求超时（{}秒）", timeout.as_secs()) }
+        else { format!("连接 API 失败: {e}") }
+    })?;
+    let status = response.status();
+    let raw = response.text().await.map_err(|e| format!("读取 API 响应失败: {e}"))?;
+    let value: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|_| format!("API 返回的不是 JSON（HTTP {status}）: {}", raw.chars().take(240).collect::<String>()))?;
+    if !status.is_success() {
+        let detail = value.get("error").and_then(|e| e.get("message")).and_then(|v| v.as_str())
+            .or_else(|| value.get("message").and_then(|v| v.as_str()))
+            .unwrap_or("无详细错误信息");
+        return Err(format!("API 返回 HTTP {status}: {detail}"));
+    }
+    Ok(value)
+}
+
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![open_account_window])
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![open_account_window, api_http_post, inspect_git_workspace, read_workspace_text_file])
         .run(tauri::generate_context!())
         .expect("启动多AI智能工作台失败");
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::validate_api_url;
+
+    #[test]
+    fn accepts_https_api_endpoints() {
+        assert!(validate_api_url("https://api.example.com/v1/chat/completions").is_ok());
+    }
+
+    #[test]
+    fn accepts_only_loopback_http_for_ollama() {
+        assert!(validate_api_url("http://localhost:11434/api/chat").is_ok());
+        assert!(validate_api_url("http://127.0.0.1:11434/api/chat").is_ok());
+        assert!(validate_api_url("http://[::1]:11434/api/chat").is_ok());
+        assert!(validate_api_url("http://192.168.1.5:11434/api/chat").is_err());
+        assert!(validate_api_url("http://localhost.attacker.example/api/chat").is_err());
+    }
+
+    #[test]
+    fn rejects_credentials_and_non_http_schemes() {
+        assert!(validate_api_url("https://user:pass@example.com/v1").is_err());
+        assert!(validate_api_url("ftp://example.com/file").is_err());
+    }
+
+    #[test]
+    fn workspace_file_paths_must_be_relative_and_stay_inside_root() {
+        assert!(super::validate_workspace_relative_path("src/main.rs").is_ok());
+        assert!(super::validate_workspace_relative_path("").is_err());
+        assert!(super::validate_workspace_relative_path("../outside.txt").is_err());
+        assert!(super::validate_workspace_relative_path("/etc/passwd").is_err());
+    }
+
+    #[test]
+    fn reads_real_git_metadata_and_workspace_text_files() {
+        use std::process::Command;
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("workbench-git-test-{nonce}"));
+        std::fs::create_dir_all(&root).unwrap();
+        let git = |args: &[&str]| {
+            let output = Command::new("git").args(args).current_dir(&root).output().unwrap();
+            assert!(output.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&output.stderr));
+        };
+        git(&["init"]);
+        git(&["config", "user.email", "workbench-test@example.invalid"]);
+        git(&["config", "user.name", "Workbench Test"]);
+        std::fs::write(root.join("README.md"), "initial\n").unwrap();
+        git(&["add", "README.md"]);
+        git(&["commit", "-m", "initial"]);
+        std::fs::write(root.join("README.md"), "updated\n").unwrap();
+        std::fs::write(root.join("deliverable.txt"), "verified text\n").unwrap();
+
+        let root_text = root.to_string_lossy().to_string();
+        let status = super::inspect_git_workspace(root_text.clone()).unwrap();
+        assert_eq!(status["commitSha"].as_str().unwrap().len(), 40);
+        assert_ne!(status["branch"].as_str().unwrap(), "HEAD");
+        let changed = status["changedFiles"].as_array().unwrap();
+        assert!(changed.iter().any(|v| v == "README.md"));
+        assert!(changed.iter().any(|v| v == "deliverable.txt"));
+
+        let file = super::read_workspace_text_file(root_text.clone(), "deliverable.txt".into()).unwrap();
+        assert_eq!(file["content"], "verified text\n");
+        assert!(super::read_workspace_text_file(root_text, "../outside.txt".into()).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

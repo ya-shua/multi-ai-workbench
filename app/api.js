@@ -13,7 +13,12 @@ const PRESETS = {
   "Ollama（本地）": { base: "http://localhost:11434", model: "qwen3:8b", mode: "local" },
   "自定义":     { base: "", model: "", mode: "key" },
 };
-const isLocal = (a) => a && (a.mode === "local" || /localhost|127\.0\.0\.1/.test(a.apiBase || ""));
+const isLocal = (a) => {
+  if (!a) return false;
+  if (a.mode === "local") return true;
+  try { return ["localhost", "127.0.0.1", "::1"].includes(new URL(a.apiBase).hostname); }
+  catch (e) { return false; }
+};
 function isConfigured(a) {
   if (!a || !(a.apiBase || "").trim() || !(a.model || "").trim()) return false;
   return isLocal(a) || !!(a.apiKey || "").trim();
@@ -25,6 +30,20 @@ function normBase(a) {
   return b;
 }
 async function fetchJson(url, opts, timeoutMs) {
+  // Tauri 桌面版走 Rust 原生 HTTP，避免 WebView 的跨域/CORS 限制；浏览器预览版仍走 fetch。
+  const invoke = window.__TAURI__?.core?.invoke;
+  if (invoke) {
+    let body;
+    try { body = JSON.parse(opts.body || "{}"); }
+    catch (e) { throw new Error("请求体不是有效 JSON"); }
+    const authorization = opts.headers?.Authorization || "";
+    const apiKey = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+    try {
+      return await invoke("api_http_post", { url, apiKey: apiKey || null, body, timeoutMs });
+    } catch (e) {
+      throw new Error(typeof e === "string" ? e : (e?.message || String(e)));
+    }
+  }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let res;
@@ -74,12 +93,13 @@ async function testConnection(account) {
 // 网页账号平台（调研 2027-01-01，第三方公开资料，活动以平台页面为准）：
 // signin: auto-login=登录即发无需点 / manual=有活动需手动领 / none=无签到活动
 const WEB_PLATFORMS = {
-  "智谱清言": { loginUrl: "https://chatglm.cn", signin: "auto-login", note: "每日登录送200积分（24小时有效），登录即发、无需点签到" },
-  "豆包": { loginUrl: "https://www.doubao.com/chat", signin: "manual", note: "豆包工作有每日签到活动，领取需在页面手动点（接口有官方签名，不能代点）" },
-  "讯飞星火": { loginUrl: "https://xinghuo.xfyun.cn", signin: "manual", note: "星辰平台每日登录奖励，在页面手动领取" },
-  "DeepSeek": { loginUrl: "https://chat.deepseek.com", signin: "none", note: "无签到活动，网页免费聊（有日额度限制）" },
-  "Kimi": { loginUrl: "https://kimi.moonshot.cn", signin: "none", note: "无签到活动，网页免费聊" },
-  "通义": { loginUrl: "https://www.qianwen.com", signin: "none", note: "无签到活动，网页/App免费聊；百炼API新人有免费token包" },
-  "腾讯元宝": { loginUrl: "https://yuanbao.tencent.com", signin: "none", note: "无签到活动，网页免费聊" },
+  "智谱清言": { loginUrl: "https://chatglm.cn", signin: "manual", note: "请以平台页面实际显示为准；本软件不代点签到、不确认积分到账。" },
+  "豆包": { loginUrl: "https://www.doubao.com/chat", signin: "manual", note: "请以平台页面实际显示为准；本软件不代点签到、不确认积分到账。" },
+  "讯飞星火": { loginUrl: "https://xinghuo.xfyun.cn", signin: "manual", note: "请以平台页面实际显示为准；本软件不代点签到、不确认积分到账。" },
+  "DeepSeek": { loginUrl: "https://chat.deepseek.com", signin: "manual", note: "请以平台页面实际显示为准；本软件不判断是否存在签到活动。" },
+  "Kimi": { loginUrl: "https://kimi.moonshot.cn", signin: "manual", note: "请以平台页面实际显示为准；本软件不判断是否存在签到活动。" },
+  "通义": { loginUrl: "https://www.qianwen.com", signin: "manual", note: "请以平台页面实际显示为准；本软件不判断是否存在签到活动。" },
+  "腾讯元宝": { loginUrl: "https://yuanbao.tencent.com", signin: "manual", note: "请以平台页面实际显示为准；本软件不判断是否存在签到活动。" },
+  "WorkBuddy": { loginUrl: "https://www.workbuddy.ai", signin: "manual", note: "WorkBuddy 官方说明签到需在桌面客户端内完成；本软件只打开官方页面，不代签、不读取积分。" },
 };
 window.WorkbenchAPI = { callChat, testConnection, PRESETS, WEB_PLATFORMS, isConfigured, isLocal, maskKey };

@@ -7,12 +7,13 @@
   "name": "multi-ai-workbench",
   "private": true,
   "scripts": {
-    "dev": "npx --yes serve app -l 1420",
+    "dev": "npx --yes vite@6 app --host 127.0.0.1 --port 1420 --strictPort",
     "tauri": "tauri",
     "tauri:build": "tauri build",
     "tauri:dev": "tauri dev",
     "build:preview": "node scripts/build-preview.mjs",
-    "tauri:build:portable": "tauri build --no-bundle"
+    "tauri:build:portable": "tauri build --no-bundle",
+    "dev:web": "npx --yes vite@6 app --host 127.0.0.1 --port 1420 --strictPort"
   },
   "version": "0.2.0"
 }

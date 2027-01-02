@@ -1,0 +1,84 @@
+name: 真实数据与记忆库回归测试
+
+concurrency:
+  group: real-data-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ["fix/**"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 检查 JavaScript 语法
+        run: |
+          node --check app/domain.js
+          node --check app/app.js
+          node --check app/api.js
+          node --check app/v2.js
+          node --check app/memory.js
+      - name: 记忆库 v5 冲突回归测试
+        run: node scripts/test-memory-v5.mjs
+      - name: 模型/账号分离与旧数据迁移测试
+        run: node scripts/test-domain-schema.mjs
+      - name: 数据备份与保存失败提醒回归测试
+        run: node scripts/test-backup-safety.mjs
+      - name: 桌面 API 请求桥接测试
+        run: node scripts/test-api-bridge.mjs
+      - name: 项目隐私与完整性审计
+        run: node scripts/test-audit.mjs
+      - name: 确认签到历史不会自动造假
+        run: |
+          ! grep -q "演示用近 6 天签到历史" app/v2.js
+          ! grep -q "demoNames" app/v2.js
+          grep -q "return false" app/v2.js
+          ! grep -q "quotaFly" app/v2.js
+          ! grep -q "recordSignin" app/v2.js
+          ! grep -q "browserStage" app/v2.js
+          ! grep -q "data-device-toggle" app/v2.js
+          grep -q "board: \[\]" app/v2.js
+          grep -q "quotaLedger: \[\]" app/v2.js
+          grep -q 'quotaPercent == null ? "warn"' app/app.js
+          grep -q 'f-task-' app/app.js
+          grep -q '实时榜单数据源尚未接入' app/v2.js
+          grep -q '暂无真实签到数据' app/v2.js
+      - name: 确认任务完成状态依赖真实汇总
+        run: grep -q 'const completed = !!summary && hung.length === 0' app/app.js
+
+  rust-check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: 检查 Tauri 原生 HTTP 层
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+
+  windows-portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: 安装前端依赖
+        run: npm install
+      - name: 构建 Windows 便携 exe
+        run: |
+          npx tauri build --no-bundle
+          Copy-Item src-tauri/target/release/multi-ai-workbench.exe multi-ai-workbench-portable.exe
+        shell: pwsh
+      - name: 上传验收版 exe（非正式 Release）
+        uses: actions/upload-artifact@v4
+        with:
+          name: multi-ai-workbench-windows-portable-acceptance
+          path: multi-ai-workbench-portable.exe
+          if-no-files-found: error
