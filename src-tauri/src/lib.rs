@@ -1,4 +1,5 @@
 // 桌面端原生能力：每账号独立登录态的平台网页窗口（多账号多开互不干扰）。
+mod credential_store;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[tauri::command]
@@ -150,49 +151,63 @@ fn validate_api_url(raw: &str) -> Result<reqwest::Url, String> {
     if !parsed.username().is_empty() || parsed.password().is_some() {
         return Err("API 地址不能在 URL 中嵌入用户名或密码".into());
     }
+    if parsed.query().is_some() || parsed.fragment().is_some() {
+        return Err("API 地址不能包含查询参数或片段，避免凭据进入普通配置".into());
+    }
     Ok(parsed)
 }
 
 #[tauri::command]
-async fn api_http_post(
+async fn api_http_post_for_account(
     url: String,
-    api_key: Option<String>,
+    account_id: Option<String>,
     body: serde_json::Value,
     timeout_ms: Option<u64>,
 ) -> Result<serde_json::Value, String> {
     let parsed = validate_api_url(&url)?;
+    // Secret is resolved only inside the native process and never crosses IPC back to WebView.
+    let api_key = match account_id {
+        Some(id) => {
+            Some(credential_store::get_api_credential_for_request(&id, &url)?)
+        }
+        None => None,
+    };
     let timeout = std::time::Duration::from_millis(timeout_ms.unwrap_or(120_000).clamp(1_000, 300_000));
     let client = reqwest::Client::builder()
         .timeout(timeout)
-        // API Key 不得跟随 30x 跳转发送到另一地址。
+        // Never forward credentials through redirects.
         .redirect(reqwest::redirect::Policy::none())
         .build()
-        .map_err(|e| format!("创建 HTTP 客户端失败: {e}"))?;
+        .map_err(|_| "创建安全 HTTP 客户端失败".to_string())?;
     let mut request = client.post(parsed).json(&body);
-    if let Some(key) = api_key.filter(|k| !k.trim().is_empty()) {
-        request = request.bearer_auth(key.trim());
+    if let Some(key) = api_key.as_ref() {
+        // Build a sensitive header value and zeroize the temporary plaintext buffer on drop.
+        let mut authorization = zeroize::Zeroizing::new(String::with_capacity(key.len() + 7));
+        authorization.push_str("Bearer ");
+        authorization.push_str(key.as_str());
+        let mut header = reqwest::header::HeaderValue::from_str(authorization.as_str())
+            .map_err(|_| "无法构造安全认证头".to_string())?;
+        header.set_sensitive(true);
+        request = request.header(reqwest::header::AUTHORIZATION, header);
     }
     let response = request.send().await.map_err(|e| {
         if e.is_timeout() { format!("请求超时（{}秒）", timeout.as_secs()) }
-        else { format!("连接 API 失败: {e}") }
+        else { "连接 API 失败；请检查地址、网络和服务商状态".to_string() }
     })?;
     let status = response.status();
-    let raw = response.text().await.map_err(|e| format!("读取 API 响应失败: {e}"))?;
+    let raw = response.text().await.map_err(|_| "读取 API 响应失败".to_string())?;
     let value: serde_json::Value = serde_json::from_str(&raw)
-        .map_err(|_| format!("API 返回的不是 JSON（HTTP {status}）: {}", raw.chars().take(240).collect::<String>()))?;
+        .map_err(|_| format!("API 返回的不是有效 JSON（HTTP {status}）；响应内容已隐藏以防敏感信息泄露"))?;
     if !status.is_success() {
-        let detail = value.get("error").and_then(|e| e.get("message")).and_then(|v| v.as_str())
-            .or_else(|| value.get("message").and_then(|v| v.as_str()))
-            .unwrap_or("无详细错误信息");
-        return Err(format!("API 返回 HTTP {status}: {detail}"));
+        // Do not surface provider error text: some gateways echo request headers or credentials.
+        return Err(format!("API 返回 HTTP {status}；服务端错误详情已隐藏以保护凭据"));
     }
     Ok(value)
 }
 
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![open_account_window, api_http_post, inspect_git_workspace, read_workspace_text_file])
+        .invoke_handler(tauri::generate_handler![open_account_window, api_http_post_for_account, inspect_git_workspace, read_workspace_text_file, credential_store::set_api_credential, credential_store::delete_api_credential, credential_store::api_credential_status])
         .run(tauri::generate_context!())
         .expect("启动多AI智能工作台失败");
 }
@@ -219,6 +234,8 @@ mod tests {
     #[test]
     fn rejects_credentials_and_non_http_schemes() {
         assert!(validate_api_url("https://user:pass@example.com/v1").is_err());
+        assert!(validate_api_url("https://api.example.com/v1?key=secret").is_err());
+        assert!(validate_api_url("https://api.example.com/v1#token").is_err());
         assert!(validate_api_url("ftp://example.com/file").is_err());
     }
 

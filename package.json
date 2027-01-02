@@ -15,5 +15,5 @@
     "tauri:build:portable": "tauri build --no-bundle",
     "dev:web": "npx --yes vite@6 app --host 127.0.0.1 --port 1420 --strictPort"
   },
-  "version": "0.2.0"
+  "version": "0.3.0-rc.1"
 }

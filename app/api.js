@@ -1,5 +1,5 @@
 // 真实 AI 调用层：OpenAI 兼容 API + Ollama 本地。无 key/无配置直接报错，绝不假回复。
-// key 只来自用户本地配置（localStorage），代码里不写任何真实 key，只发给用户填的地址。
+// API Key 只由 Rust 原生层从操作系统凭据库读取；WebView 不持有、不传递明文 Key。
 const PRESETS = {
   "DeepSeek":   { base: "https://api.deepseek.com/v1", model: "deepseek-chat", mode: "key" },
   "豆包":       { base: "https://ark.cn-beijing.volces.com/api/v3", model: "doubao-seed-1-6-250615", mode: "key" },
@@ -16,12 +16,12 @@ const PRESETS = {
 const isLocal = (a) => {
   if (!a) return false;
   if (a.mode === "local") return true;
-  try { return ["localhost", "127.0.0.1", "::1"].includes(new URL(a.apiBase).hostname); }
+  try { return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(new URL(a.apiBase).hostname); }
   catch (e) { return false; }
 };
 function isConfigured(a) {
   if (!a || !(a.apiBase || "").trim() || !(a.model || "").trim()) return false;
-  return isLocal(a) || !!(a.apiKey || "").trim();
+  return isLocal(a) || a.credentialConfigured === true;
 }
 const maskKey = (k) => !k ? "（未填）" : k.length <= 8 ? "••••" : k.slice(0, 3) + "••••" + k.slice(-4);
 function normBase(a) {
@@ -29,21 +29,20 @@ function normBase(a) {
   b = b.replace(/\/chat\/completions$/, "");
   return b;
 }
-async function fetchJson(url, opts, timeoutMs) {
+async function fetchJson(url, opts, timeoutMs, accountId = null) {
   // Tauri 桌面版走 Rust 原生 HTTP，避免 WebView 的跨域/CORS 限制；浏览器预览版仍走 fetch。
   const invoke = window.__TAURI__?.core?.invoke;
   if (invoke) {
     let body;
     try { body = JSON.parse(opts.body || "{}"); }
     catch (e) { throw new Error("请求体不是有效 JSON"); }
-    const authorization = opts.headers?.Authorization || "";
-    const apiKey = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
     try {
-      return await invoke("api_http_post", { url, apiKey: apiKey || null, body, timeoutMs });
+      return await invoke("api_http_post_for_account", { url, accountId, body, timeoutMs });
     } catch (e) {
       throw new Error(typeof e === "string" ? e : (e?.message || String(e)));
     }
   }
+  if (accountId) throw new Error("安全限制：浏览器预览模式不允许使用或保存 API Key，请使用桌面版并配置系统密钥库。");
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let res;
@@ -77,11 +76,10 @@ async function callChat(account, messages, timeoutMs = 120000) {
     return { text, usage: (p || c) ? { prompt: p, completion: c, total: p + c } : null };
   }
   const headers = { "Content-Type": "application/json" };
-  if (account.apiKey) headers.Authorization = "Bearer " + account.apiKey.trim();
   const data = await fetchJson(base + "/chat/completions", {
     method: "POST", headers,
     body: JSON.stringify({ model, messages }),
-  }, timeoutMs);
+  }, timeoutMs, isLocal(account) ? null : account.id);
   const text = data.choices?.[0]?.message?.content || "";
   if (!text) throw new Error("接口返回空内容：" + JSON.stringify(data).slice(0, 160));
   const u = data.usage;
