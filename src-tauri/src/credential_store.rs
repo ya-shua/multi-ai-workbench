@@ -5,7 +5,8 @@ use zeroize::Zeroizing;
 
 const SERVICE: &str = "io.github.multi-ai-workbench.api-credential.v1";
 const MAX_ACCOUNT_ID_BYTES: usize = 128;
-const MAX_SECRET_BYTES: usize = 16 * 1024;
+// Windows Credential Manager generic credential blobs are limited; leave room for origin metadata.
+const MAX_SECRET_BYTES: usize = 2 * 1024;
 
 fn validate_account_id(account_id: &str) -> Result<(), String> {
     let value = account_id.trim();
@@ -49,7 +50,7 @@ fn decode_record(record: &str) -> Option<(&str, &str)> {
 pub fn set_api_credential(account_id: String, secret: String, api_url: String) -> Result<(), String> {
     let secret = Zeroizing::new(secret);
     if secret.trim().is_empty() || secret.len() > MAX_SECRET_BYTES || secret.contains('\r') || secret.contains('\n') {
-        return Err("API Key 为空、包含换行或超过 16 KiB，未保存".into());
+        return Err("API Key 为空、包含换行或超过 2 KiB，未保存".into());
     }
     let origin = canonical_api_origin(&api_url)?;
     let record = Zeroizing::new(format!("{origin}\n{}", secret.as_str()));
