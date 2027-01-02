@@ -221,6 +221,14 @@ assert.deepEqual(evidencedRun.evidence.files, ["docs/交付说明.md", "src/main
 assert.equal(evidencedRun.evidence.commitSha, "a1b2c3d4e5f6789012345678901234567890abcd");
 assert.equal(evidencedRun.evidence.verification, "用户记录，未自动验证文件或 Git 工作区",
   "不可把手动登记的路径或 commit 伪装成自动验证结果");
+const nativeEvidence = updateProjectTaskRunEvidence(state, taskRun.id, {
+  files: ["src/main.rs"], changedFiles: ["src/main.rs"], verifiedFiles: ["src/main.rs"],
+  commitSha: "a1b2c3d4e5f6789012345678901234567890abcd",
+  branch: "feature/task-evidence", workspacePath: "/workspace/project", source: "native-git"
+});
+assert.deepEqual(nativeEvidence.evidence.verifiedFiles, ["src/main.rs"]);
+assert.equal(nativeEvidence.evidence.verification.includes("桌面端原生 Git 命令"), true,
+  "桌面端读取的 Git 证据应与手动录入明确区分");
 assert.throws(() => updateProjectTaskRunEvidence(state, taskRun.id, {
   commitSha: "not-a-real-sha"
 }), /Git commit 必须是 7 至 40 位十六进制 SHA/);
