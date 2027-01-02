@@ -81,6 +81,23 @@ mod tests {
         assert!(validate_account_id("account_01-A").is_ok());
     }
 
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_credential_manager_round_trip() {
+        use super::{api_credential_status, delete_api_credential, get_api_credential_for_request, set_api_credential};
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let account_id = format!("ci-test-{nonce}");
+        let secret = "ci-only-secret-not-a-real-provider-key";
+
+        set_api_credential(account_id.clone(), secret.to_string()).unwrap();
+        assert_eq!(api_credential_status(account_id.clone()).unwrap(), true);
+        assert_eq!(get_api_credential_for_request(&account_id).unwrap(), secret);
+        delete_api_credential(account_id.clone()).unwrap();
+        assert_eq!(api_credential_status(account_id).unwrap(), false);
+    }
+
     #[test]
     fn rejects_empty_long_or_path_like_identifiers() {
         assert!(validate_account_id("").is_err());
