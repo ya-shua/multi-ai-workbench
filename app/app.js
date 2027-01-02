@@ -1215,30 +1215,64 @@ function renderPool() {
       if (hasEmbeddedCredentialUrl(apiBase) || hasEmbeddedCredentialUrl(proxy)) { alert("API 地址或代理地址不能嵌入用户名、密码、查询参数或令牌。敏感凭据必须单独存入系统安全凭据库。"); return; }
       const invoke = window.__TAURI__?.core?.invoke;
       const nextBase = apiBase.trim();
+      const nextModel = model.trim();
+      const nextProxy = proxy.trim();
+      if (!nextBase || !nextModel) { alert("API 地址和模型名不能为空。"); return; }
       const nextMode = isLoopbackApiUrl(nextBase) ? "local" : "key";
       if (nextMode === "key" && !invoke) { alert("浏览器预览模式禁止保存或使用 API Key，请使用桌面版。"); return; }
-      if (apiKey.trim() === "-" && invoke) {
-        await invoke("delete_api_credential", { accountId: acc.id });
-      } else if (apiKey.trim() && invoke) {
-        await invoke("set_api_credential", { accountId: acc.id, secret: apiKey.trim(), apiUrl: nextBase });
-      } else if (nextMode === "key") {
-        const stillAuthorized = await invoke("api_credential_status", { accountId: acc.id, apiUrl: nextBase });
-        if (!stillAuthorized) { alert("API 主机已变更，原 Key 不会自动授权给新主机。请重新输入该主机的 API Key 后保存。"); return; }
-      } else if (acc.mode === "key" && acc.credentialConfigured && invoke) {
-        await invoke("delete_api_credential", { accountId: acc.id });
+      const suppliedKey = apiKey.trim();
+      const removeKey = suppliedKey === "-" || (nextMode === "local" && acc.mode === "key" && acc.credentialConfigured);
+      const replaceKey = !!suppliedKey && suppliedKey !== "-";
+      let keepExistingKey = false;
+      if (nextMode === "key" && !replaceKey && !removeKey) {
+        keepExistingKey = await invoke("api_credential_status", { accountId: acc.id, apiUrl: nextBase });
+        if (!keepExistingKey) { alert("API 主机已变更或尚未配置 Key。请重新输入该主机的 API Key 后保存。"); return; }
       }
-      Object.assign(acc, { apiBase: nextBase, model: model.trim(),
-        credentialConfigured: nextMode === "key" && apiKey.trim() !== "-" , proxy,
-        mode: nextMode });
-      // 同步账号默认接入入口，避免编辑 API 地址后成员模型仍打到旧 endpoint。
-      const primaryRoute = (state.accessRoutes || []).find((r) => r.id === acc.primaryAccessRouteId && r.accountId === acc.id);
-      if (primaryRoute) {
-        primaryRoute.endpoint = acc.apiBase;
-        primaryRoute.kind = acc.mode === "local" ? "local-runtime" : "api";
+      // 先保存不含新凭据的账号配置，再操作系统密钥库；失败时可恢复原账号配置。
+      const previous = {
+        apiBase: acc.apiBase, model: acc.model, mode: acc.mode,
+        credentialConfigured: acc.credentialConfigured, proxy: acc.proxy,
+        lastTest: acc.lastTest,
+        route: (state.accessRoutes || []).find((r) => r.id === acc.primaryAccessRouteId && r.accountId === acc.id)
+      };
+      const previousRoute = previous.route ? { endpoint: previous.route.endpoint, kind: previous.route.kind } : null;
+      Object.assign(acc, {
+        apiBase: nextBase, model: nextModel, mode: nextMode, proxy: nextProxy,
+        credentialConfigured: nextMode === "key" && keepExistingKey,
+        lastTest: ""
+      });
+      if (previous.route) {
+        previous.route.endpoint = nextBase;
+        previous.route.kind = nextMode === "local" ? "local-runtime" : "api";
       }
-      // 地址、模型或 Key 一经编辑，旧的成功记录立即失效；必须重新发真实请求验证。
-      acc.lastTest = "";
-      saveState(); renderPool(); refreshAll();
+      if (!saveState()) {
+        Object.assign(acc, { apiBase: previous.apiBase, model: previous.model, mode: previous.mode,
+          credentialConfigured: previous.credentialConfigured, proxy: previous.proxy, lastTest: previous.lastTest });
+        if (previous.route && previousRoute) Object.assign(previous.route, previousRoute);
+        alert("账号配置保存失败，未更改系统凭据。");
+        return;
+      }
+      try {
+        if (replaceKey) {
+          await invoke("set_api_credential", { accountId: acc.id, secret: suppliedKey, apiUrl: nextBase });
+          acc.credentialConfigured = true;
+        } else if (removeKey) {
+          if (invoke) await invoke("delete_api_credential", { accountId: acc.id });
+          acc.credentialConfigured = false;
+        } else {
+          acc.credentialConfigured = nextMode === "key" && keepExistingKey;
+        }
+      } catch (error) {
+        Object.assign(acc, { apiBase: previous.apiBase, model: previous.model, mode: previous.mode,
+          credentialConfigured: previous.credentialConfigured, proxy: previous.proxy, lastTest: previous.lastTest });
+        if (previous.route && previousRoute) Object.assign(previous.route, previousRoute);
+        saveState();
+        alert("系统凭据更新失败，已恢复原账号配置。原因：" + (typeof error === "string" ? error : error?.message || "未知错误"));
+        return;
+      }
+      // 如果最后一次状态写入失败，启动时会重新从系统密钥库核验状态，不会丢失 Key。
+      if (!saveState()) alert("Key 已更新到系统凭据库，但账号状态未能立即保存；重新打开应用会自动核验并恢复状态。");
+      renderPool(); refreshAll();
     };
     row.querySelector('[data-op="toggle"]').onclick = () => {
       acc.disabled = !acc.disabled; saveState(); renderPool(); refreshAll();
