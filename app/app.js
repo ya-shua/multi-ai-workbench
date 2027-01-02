@@ -56,7 +56,7 @@ function loadState() {
             typeof a.id === "string" && a.id.trim() && typeof a.platform === "string" && a.platform.trim())
             .map((a) => {
               const legacyKey = typeof a.apiKey === "string" ? a.apiKey : "";
-              if (legacyKey) legacyCredentials.push({ accountId: a.id, secret: legacyKey });
+              if (legacyKey) legacyCredentials.push({ accountId: a.id, secret: legacyKey, apiUrl: typeof a.apiBase === "string" ? a.apiBase : "" });
               const { apiKey: _legacyApiKey, ...safeAccount } = a;
               return ({
               ...safeAccount,
@@ -152,10 +152,10 @@ async function initializeCredentialVault() {
   }
   try {
     if (invoke) {
-      for (const item of legacyCredentials) await invoke("set_api_credential", { accountId: item.accountId, secret: item.secret });
+      for (const item of legacyCredentials) await invoke("set_api_credential", { accountId: item.accountId, secret: item.secret, apiUrl: item.apiUrl });
       for (const account of state.accounts) {
         if (legacyCredentials.some((item) => item.accountId === account.id)) account.credentialConfigured = true;
-        else if (account.mode === "key") account.credentialConfigured = await invoke("api_credential_status", { accountId: account.id });
+        else if (account.mode === "key") account.credentialConfigured = await invoke("api_credential_status", { accountId: account.id, apiUrl: account.apiBase });
         else account.credentialConfigured = false;
       }
     } else state.accounts.forEach((account) => { account.credentialConfigured = false; });
@@ -1170,18 +1170,26 @@ function renderPool() {
       if (apiBase === null) return;
       const model = prompt("模型名（如 deepseek-chat）", acc.model);
       if (model === null) return;
-      const apiKey = prompt("API Key（仅写入操作系统安全凭据库；留空=不改，填 - =清除）", "");
+      const apiKey = prompt("API Key（最高权限：仅写入系统安全凭据库；留空=保持原授权，填 - =清除）", "");
       if (apiKey === null) return;
-      const invoke = window.__TAURI__?.core?.invoke;
-      if (apiKey.trim() && !invoke) { alert("浏览器预览模式禁止保存 API Key，请使用桌面版。"); return; }
-      if (apiKey.trim() === "-" && invoke) await invoke("delete_api_credential", { accountId: acc.id });
-      else if (apiKey.trim() && invoke) await invoke("set_api_credential", { accountId: acc.id, secret: apiKey.trim() });
       const proxy = prompt("代理地址（可选；不能包含用户名、密码、查询参数或令牌）", acc.proxy);
       if (proxy === null) return;
       if (hasEmbeddedCredentialUrl(apiBase) || hasEmbeddedCredentialUrl(proxy)) { alert("API 地址或代理地址不能嵌入用户名、密码、查询参数或令牌。敏感凭据必须单独存入系统安全凭据库。"); return; }
-      Object.assign(acc, { apiBase: apiBase.trim(), model: model.trim(),
-        credentialConfigured: apiKey.trim() === "" ? acc.credentialConfigured === true : apiKey.trim() !== "-", proxy,
-        mode: /localhost|127\.0\.0\.1/.test(apiBase) ? "local" : "key" });
+      const invoke = window.__TAURI__?.core?.invoke;
+      const nextBase = apiBase.trim();
+      const nextMode = /localhost|127\\.0\\.0\\.1|\\[::1\\]/.test(nextBase) ? "local" : "key";
+      if (nextMode === "key" && !invoke) { alert("浏览器预览模式禁止保存或使用 API Key，请使用桌面版。"); return; }
+      if (apiKey.trim() === "-" && invoke) {
+        await invoke("delete_api_credential", { accountId: acc.id });
+      } else if (apiKey.trim() && invoke) {
+        await invoke("set_api_credential", { accountId: acc.id, secret: apiKey.trim(), apiUrl: nextBase });
+      } else if (nextMode === "key") {
+        const stillAuthorized = await invoke("api_credential_status", { accountId: acc.id, apiUrl: nextBase });
+        if (!stillAuthorized) { alert("API 主机已变更，原 Key 不会自动授权给新主机。请重新输入该主机的 API Key 后保存。"); return; }
+      }
+      Object.assign(acc, { apiBase: nextBase, model: model.trim(),
+        credentialConfigured: nextMode === "key" && apiKey.trim() !== "-" , proxy,
+        mode: nextMode });
       // 同步账号默认接入入口，避免编辑 API 地址后成员模型仍打到旧 endpoint。
       const primaryRoute = (state.accessRoutes || []).find((r) => r.id === acc.primaryAccessRouteId && r.accountId === acc.id);
       if (primaryRoute) {
@@ -1324,7 +1332,7 @@ $("#pool-form").onsubmit = async (e) => {
   const acc = addAccount(state, { ...data, credentialConfigured: false }, false);
   if (data.mode === "key") {
     if (!credentialInvoke) { state.accounts = state.accounts.filter((item) => item.id !== acc.id); alert("浏览器预览模式禁止保存或使用 API Key，请安装桌面版。"); return; }
-    try { await credentialInvoke("set_api_credential", { accountId: acc.id, secret: data.apiKey }); acc.credentialConfigured = true; }
+    try { await credentialInvoke("set_api_credential", { accountId: acc.id, secret: data.apiKey, apiUrl: data.apiBase }); acc.credentialConfigured = true; }
     catch (error) { state.accounts = state.accounts.filter((item) => item.id !== acc.id); alert("系统安全凭据库写入失败，账号未创建：" + (typeof error === "string" ? error : error?.message || "未知错误")); return; }
   }
   delete data.apiKey;
