@@ -178,8 +178,15 @@ async fn api_http_post_for_account(
         .build()
         .map_err(|_| "创建安全 HTTP 客户端失败".to_string())?;
     let mut request = client.post(parsed).json(&body);
-    if let Some(key) = api_key.as_deref() {
-        request = request.bearer_auth(key);
+    if let Some(key) = api_key.as_ref() {
+        // Build a sensitive header value and zeroize the temporary plaintext buffer on drop.
+        let mut authorization = zeroize::Zeroizing::new(String::with_capacity(key.len() + 7));
+        authorization.push_str("Bearer ");
+        authorization.push_str(key.as_str());
+        let mut header = reqwest::header::HeaderValue::from_str(&authorization)
+            .map_err(|_| "无法构造安全认证头".to_string())?;
+        header.set_sensitive(true);
+        request = request.header(reqwest::header::AUTHORIZATION, header);
     }
     let response = request.send().await.map_err(|e| {
         if e.is_timeout() { format!("请求超时（{}秒）", timeout.as_secs()) }
