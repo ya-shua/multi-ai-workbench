@@ -48,7 +48,7 @@ fn decode_record(record: &str) -> Option<(&str, &str)> {
 #[tauri::command]
 pub fn set_api_credential(account_id: String, secret: String, api_url: String) -> Result<(), String> {
     let secret = Zeroizing::new(secret);
-    if secret.trim().is_empty() || secret.len() > MAX_SECRET_BYTES || secret.contains(['\r', '\n']) {
+    if secret.trim().is_empty() || secret.len() > MAX_SECRET_BYTES || secret.contains('\r') || secret.contains('\n') {
         return Err("API Key 为空、包含换行或超过 16 KiB，未保存".into());
     }
     let origin = canonical_api_origin(&api_url)?;
@@ -129,7 +129,7 @@ mod tests {
     #[test]
     fn rejects_unbound_or_malformed_credential_records() {
         assert!(decode_record("legacy-plaintext-key").is_none());
-        assert_eq!(decode_record("https://api.example.com\\nsecret"), Some(("https://api.example.com", "secret")));
+        assert_eq!(decode_record("https://api.example.com\nsecret"), Some(("https://api.example.com", "secret")));
     }
 
     #[cfg(target_os = "windows")]
