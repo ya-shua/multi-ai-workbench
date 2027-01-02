@@ -9,6 +9,9 @@ const [app, api, native, vault] = await Promise.all([
 assert.match(app, /const \{ apiKey: _legacyApiKey, \.\.\.safeAccount \} = a/);
 assert.match(app, /const safeState = JSON\.parse\(JSON\.stringify\(state\)\)/);
 assert.match(app, /delete account\.apiKey/);
+assert.match(app, /hasEmbeddedCredentialUrl\(account\.apiBase\)/);
+assert.match(app, /hasEmbeddedCredentialUrl\(account\.proxy\)/);
+assert.match(app, /hasEmbeddedCredentialUrl\(safeState\.settings\.proxy\)/);
 assert.match(app, /set_api_credential/);
 assert.match(app, /api_credential_status/);
 assert.match(app, /legacyCredentials\.forEach\(\(item\) => \{ item\.secret = ""; \}\)/);
