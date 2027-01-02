@@ -11,6 +11,10 @@ const hasEmbeddedCredentialUrl = (raw) => {
     return !!url.username || !!url.password || !!url.search || !!url.hash;
   } catch { return false; }
 };
+const isLoopbackApiUrl = (raw) => {
+  try { return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(raw.trim()).hostname); }
+  catch { return false; }
+};
 const clampPercent = (v) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
 const quotaStatusOf = (pct) => pct == null ? "unknown" : pct <= 0 ? "empty" : pct < 20 ? "low" : "available";
 function normalizeQuota(a) {
@@ -1177,7 +1181,7 @@ function renderPool() {
       if (hasEmbeddedCredentialUrl(apiBase) || hasEmbeddedCredentialUrl(proxy)) { alert("API 地址或代理地址不能嵌入用户名、密码、查询参数或令牌。敏感凭据必须单独存入系统安全凭据库。"); return; }
       const invoke = window.__TAURI__?.core?.invoke;
       const nextBase = apiBase.trim();
-      const nextMode = /localhost|127\\.0\\.0\\.1|\\[::1\\]/.test(nextBase) ? "local" : "key";
+      const nextMode = isLoopbackApiUrl(nextBase) ? "local" : "key";
       if (nextMode === "key" && !invoke) { alert("浏览器预览模式禁止保存或使用 API Key，请使用桌面版。"); return; }
       if (apiKey.trim() === "-" && invoke) {
         await invoke("delete_api_credential", { accountId: acc.id });
