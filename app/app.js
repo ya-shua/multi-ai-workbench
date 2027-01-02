@@ -159,6 +159,7 @@ async function initializeCredentialVault() {
     legacyCredentials.forEach((item) => { item.secret = ""; });
     legacyCredentials = [];
     localStorage.removeItem(OLD_STATE_KEY);
+    refreshAll();
   } catch (error) {
     credentialVaultReady = false;
     alert("系统密钥库迁移失败。旧数据未清除，模型调用已暂停。请检查系统凭据管理器后重试。原因：" + (typeof error === "string" ? error : error?.message || "未知错误"));
